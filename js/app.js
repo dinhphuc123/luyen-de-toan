@@ -44,9 +44,24 @@
     applyTheme(cur === "dark" ? "light" : "dark");
   }
 
+  function getExamByKey(examKey) {
+    if (window.CUSTOM_EXAMS && window.CUSTOM_EXAMS[String(examKey)]) {
+      return window.CUSTOM_EXAMS[String(examKey)];
+    }
+    return window.ExamGenerator.getExamByIndex(Number(examKey) || 0);
+  }
+
   function populateExamSelector() {
     const sel = $("examSelect");
     if (!sel) return;
+    if (window.CUSTOM_EXAMS) {
+      Object.values(window.CUSTOM_EXAMS).forEach((ex) => {
+        const opt = document.createElement("option");
+        opt.value = ex.code;
+        opt.textContent = ex.label || `Mã đề ${ex.code}`;
+        sel.appendChild(opt);
+      });
+    }
     for (let i = 0; i < (window.ExamGenerator?.TOTAL_EXAMS || 24); i++) {
       const opt = document.createElement("option");
       opt.value = String(i);
@@ -73,8 +88,11 @@
     const box = $("resumeDraftBox");
     if (!draft || !box) return;
     const mins = Math.floor((draft.timeLeft || 0) / 60);
+    const codeLabel = (window.CUSTOM_EXAMS && window.CUSTOM_EXAMS[String(draft.examIndex)])
+      ? String(draft.examIndex)
+      : String(101 + Number(draft.examIndex));
     $("resumeDraftText").innerHTML =
-      `📌 Phát hiện bài đang làm dở của <b>${escapeHtml(draft.student.name)} (${escapeHtml(draft.student.className)})</b> — <b>Mã đề ${101 + draft.examIndex}</b> (còn ~${mins} phút).`;
+      `📌 Phát hiện bài đang làm dở của <b>${escapeHtml(draft.student.name)} (${escapeHtml(draft.student.className)})</b> — <b>Mã đề ${codeLabel}</b> (còn ~${mins} phút).`;
     box.style.display = "block";
   }
 
@@ -133,9 +151,25 @@
   // =========================================================================
   // 3. BẮT ĐẦU / KHÔI PHỤC BÀI THI
   // =========================================================================
+  function updatePartTabsUI() {
+    const counts = { 1: 0, 2: 0, 3: 0, 4: 0 };
+    examItems.forEach((it) => { counts[it.part] = (counts[it.part] || 0) + 1; });
+    const labels = {
+      1: `Phần I (1–${counts[1]})`,
+      2: `Phần II (1–${counts[2]})`,
+      3: `Phần III (1–${counts[3]})`,
+      4: `Phần IV (Tự luận)`
+    };
+    document.querySelectorAll(".part-tab").forEach((btn) => {
+      const p = Number(btn.dataset.part);
+      btn.style.display = counts[p] > 0 ? "inline-flex" : "none";
+      if (counts[p] > 0) btn.textContent = labels[p];
+    });
+  }
+
   function launchExam({ examIndex, student, answers, remainingSec, startTime, antiCheat, switches }) {
     activeExamIndex = examIndex;
-    activeExam = window.ExamGenerator.getExamByIndex(examIndex);
+    activeExam = getExamByKey(examIndex);
     examItems = activeExam.items;
     currentStudent = student;
     userAnswers = answers || { p1: {}, p2: {}, p3: {} };
@@ -163,6 +197,7 @@
 
     updateAntiCheatUI();
     updateAdminUI();
+    updatePartTabsUI();
     renderCurrentQuestion();
     updateTimerDisplay();
     persistDraft();
@@ -195,7 +230,7 @@
     const selVal = $("examSelect").value;
     const examIndex = selVal === "random"
       ? Math.floor(Math.random() * (window.ExamGenerator?.TOTAL_EXAMS || 24))
-      : Number(selVal);
+      : (window.CUSTOM_EXAMS && window.CUSTOM_EXAMS[selVal] ? selVal : Number(selVal));
 
     launchExam({
       examIndex,
@@ -490,15 +525,18 @@
     });
 
     const storageNote = saved.mode === "local" ? "Đã lưu cục bộ trên máy" : `Đã đồng bộ lên ${saved.mode.toUpperCase()}`;
+    const is10Scale = activeExam.maxScore === 10;
+    const p1Max = (examItems.filter(i => i.part === 1).length * 0.25).toFixed(2).replace(".", ",");
+    const p2Max = (examItems.filter(i => i.part === 2).length * 1.0).toFixed(2).replace(".", ",");
+    const p3Max = (examItems.filter(i => i.part === 3).length * 0.5).toFixed(2).replace(".", ",");
     $("resultBanner").innerHTML = `
       <div style="font-size:18px;font-weight:800;color:var(--accent);margin-bottom:6px;">
-        🎉 KẾT QUẢ BÀI LÀM (TRẮC NGHIỆM 7,0 ĐIỂM): ${total.toFixed(2)} / 7,00 điểm
+        🎉 KẾT QUẢ BÀI LÀM${is10Scale ? "" : " (TRẮC NGHIỆM 7,0 ĐIỂM)"}: ${total.toFixed(2)} / ${is10Scale ? "10,00" : "7,00"} điểm
       </div>
       <div>
-        • Phần I: <b>${p1Score.toFixed(2)}/3,00đ</b> &nbsp;|&nbsp;
-        Phần II: <b>${p2Score.toFixed(2)}/2,00đ</b> &nbsp;|&nbsp;
-        Phần III: <b>${p3Score.toFixed(2)}/2,00đ</b> &nbsp;|&nbsp;
-        Phần IV: <i>Tự luận 3,00đ (đối chiếu lời giải)</i>
+        • Phần I: <b>${p1Score.toFixed(2)}/${p1Max}đ</b> &nbsp;|&nbsp;
+        Phần II: <b>${p2Score.toFixed(2)}/${p2Max}đ</b> &nbsp;|&nbsp;
+        Phần III: <b>${p3Score.toFixed(2)}/${p3Max}đ</b>${is10Scale ? "" : " &nbsp;|&nbsp; Phần IV: <i>Tự luận 3,00đ (đối chiếu lời giải)</i>"}
       </div>
       <div style="font-size:13px;color:var(--text-muted);margin-top:6px;">
         ⏱️ Thời gian làm: ${Math.floor(durationSec / 60)} phút ${durationSec % 60} giây • Rời tab: ${tabSwitches} lần • ${storageNote}
