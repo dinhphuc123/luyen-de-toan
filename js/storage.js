@@ -1,0 +1,238 @@
+/**
+ * Lớp lưu trữ độc lập: hỗ trợ LocalStorage (mặc định), Supabase và Firebase riêng.
+ * Đồng thời quản lý tự động lưu nháp bài thi (auto-save draft).
+ */
+(function () {
+  const RESULTS_KEY = "toan12_hk1_results_v2";
+  const DRAFT_KEY = "toan12_hk1_draft_v2";
+
+  const cfg = () => window.APP_CONFIG || { storageMode: "local" };
+
+  let recordsCache = [];
+  let statusCallback = null;
+  let fbState = { ready: false, db: null, colRef: null, addDoc: null, deleteDoc: null, doc: null, getDocs: null };
+
+  function notifyStatus(state, label, tooltip) {
+    if (typeof statusCallback === "function") statusCallback(state, label, tooltip);
+  }
+
+  function normalizeRecord(r) {
+    const ts = Number(r.timestamp || Date.now());
+    const dur = Number(r.durationSec || r.duration_sec || 0);
+    return {
+      id: String(r.id || ("loc_" + ts + "_" + Math.random().toString(36).slice(2, 7))),
+      name: String(r.name || ""),
+      className: String(r.className || r.class_name || ""),
+      examCode: String(r.examCode || r.exam_code || ""),
+      attempt: Number(r.attempt || 1),
+      durationSec: dur,
+      score: Number(r.score || 0),
+      tabSwitches: Number(r.tabSwitches || r.tab_switches || 0),
+      startTime: Number(r.startTime || r.start_time || (ts - dur * 1000)),
+      timestamp: ts
+    };
+  }
+
+  function readLocalRecords() {
+    try {
+      const raw = localStorage.getItem(RESULTS_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed.map(normalizeRecord) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function writeLocalRecords(list) {
+    try {
+      localStorage.setItem(RESULTS_KEY, JSON.stringify(list));
+    } catch (e) {
+      console.warn("Không thể lưu LocalStorage:", e);
+    }
+  }
+
+  async function initStorage(onStatus) {
+    statusCallback = onStatus || null;
+    const mode = cfg().storageMode || "local";
+
+    if (mode === "supabase") {
+      const sb = cfg().supabase || {};
+      if (!sb.url || !sb.anonKey) {
+        recordsCache = readLocalRecords();
+        notifyStatus("local", "💾 Lưu cục bộ (chưa cấu hình Supabase)", "Chưa điền URL/Key Supabase trong js/config.js");
+        return recordsCache;
+      }
+      try {
+        notifyStatus("connecting", "⏳ Đang kết nối Supabase...", "Đang tải dữ liệu từ Supabase");
+        const res = await fetch(`${sb.url.replace(/\/$/, "")}/rest/v1/${sb.table}?select=*&order=timestamp.desc`, {
+          headers: { apikey: sb.anonKey, Authorization: `Bearer ${sb.anonKey}` }
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        recordsCache = Array.isArray(data) ? data.map(normalizeRecord) : [];
+        notifyStatus("connected", "☁️ Đã kết nối Supabase", `Đồng bộ Supabase thành công (${recordsCache.length} bản ghi)`);
+        return recordsCache;
+      } catch (err) {
+        console.warn("Lỗi Supabase, chuyển về cục bộ:", err);
+        recordsCache = readLocalRecords();
+        notifyStatus("error", "⚠️ Lỗi Supabase (dùng cục bộ)", String(err.message || err));
+        return recordsCache;
+      }
+    }
+
+    if (mode === "firebase") {
+      const fb = cfg().firebase || {};
+      if (!fb.apiKey || !fb.projectId) {
+        recordsCache = readLocalRecords();
+        notifyStatus("local", "💾 Lưu cục bộ (chưa cấu hình Firebase)", "Chưa điền Firebase config trong js/config.js");
+        return recordsCache;
+      }
+      try {
+        notifyStatus("connecting", "⏳ Đang kết nối Firebase...", "Đang kết nối Firestore riêng");
+        const [
+          { initializeApp },
+          { getFirestore, collection, doc, addDoc, deleteDoc, getDocs }
+        ] = await Promise.all([
+          import("https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js"),
+          import("https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js")
+        ]);
+        const app = initializeApp(fb);
+        const db = getFirestore(app);
+        const colRef = collection(db, fb.collectionPath || "toan12_hk1_results");
+        fbState = { ready: true, db, colRef, addDoc, deleteDoc, doc, getDocs };
+        const snap = await getDocs(colRef);
+        const items = [];
+        snap.forEach(d => items.push(normalizeRecord({ id: d.id, ...d.data() })));
+        recordsCache = items;
+        notifyStatus("connected", "☁️ Đã kết nối Firebase", `Đồng bộ Firebase thành công (${items.length} bản ghi)`);
+        return recordsCache;
+      } catch (err) {
+        console.warn("Lỗi Firebase, chuyển về cục bộ:", err);
+        recordsCache = readLocalRecords();
+        notifyStatus("error", "⚠️ Lỗi Firebase (dùng cục bộ)", String(err.message || err));
+        return recordsCache;
+      }
+    }
+
+    // Mặc định: LocalStorage độc lập
+    recordsCache = readLocalRecords();
+    notifyStatus("local", "💾 Lưu trữ cục bộ", `Đang lưu độc lập trên trình duyệt (${recordsCache.length} bản ghi)`);
+    return recordsCache;
+  }
+
+  async function saveResult(record) {
+    const rec = normalizeRecord(record);
+    const mode = cfg().storageMode || "local";
+
+    if (mode === "supabase" && cfg().supabase?.url && cfg().supabase?.anonKey) {
+      const sb = cfg().supabase;
+      try {
+        const res = await fetch(`${sb.url.replace(/\/$/, "")}/rest/v1/${sb.table}`, {
+          method: "POST",
+          headers: {
+            apikey: sb.anonKey,
+            Authorization: `Bearer ${sb.anonKey}`,
+            "Content-Type": "application/json",
+            Prefer: "return=representation"
+          },
+          body: JSON.stringify({
+            name: rec.name,
+            class_name: rec.className,
+            exam_code: rec.examCode,
+            attempt: rec.attempt,
+            duration_sec: rec.durationSec,
+            score: rec.score,
+            tab_switches: rec.tabSwitches,
+            start_time: rec.startTime,
+            timestamp: rec.timestamp
+          })
+        });
+        if (res.ok) {
+          const inserted = await res.json();
+          const saved = Array.isArray(inserted) && inserted[0] ? normalizeRecord(inserted[0]) : rec;
+          recordsCache.unshift(saved);
+          return { ok: true, mode: "supabase", record: saved };
+        }
+      } catch (e) {
+        console.warn("Lỗi ghi Supabase:", e);
+      }
+    }
+
+    if (mode === "firebase" && fbState.ready) {
+      try {
+        const docRef = await fbState.addDoc(fbState.colRef, {
+          name: rec.name,
+          className: rec.className,
+          examCode: rec.examCode,
+          attempt: rec.attempt,
+          durationSec: rec.durationSec,
+          score: rec.score,
+          tabSwitches: rec.tabSwitches,
+          startTime: rec.startTime,
+          timestamp: rec.timestamp
+        });
+        rec.id = docRef.id;
+        recordsCache.unshift(rec);
+        return { ok: true, mode: "firebase", record: rec };
+      } catch (e) {
+        console.warn("Lỗi ghi Firebase:", e);
+      }
+    }
+
+    recordsCache.unshift(rec);
+    writeLocalRecords(recordsCache);
+    notifyStatus("local", "💾 Lưu trữ cục bộ", `Đang lưu độc lập trên trình duyệt (${recordsCache.length} bản ghi)`);
+    return { ok: true, mode: "local", record: rec };
+  }
+
+  async function deleteResult(id) {
+    const mode = cfg().storageMode || "local";
+    if (mode === "supabase" && cfg().supabase?.url && cfg().supabase?.anonKey) {
+      const sb = cfg().supabase;
+      await fetch(`${sb.url.replace(/\/$/, "")}/rest/v1/${sb.table}?id=eq.${encodeURIComponent(id)}`, {
+        method: "DELETE",
+        headers: { apikey: sb.anonKey, Authorization: `Bearer ${sb.anonKey}` }
+      });
+    } else if (mode === "firebase" && fbState.ready) {
+      await fbState.deleteDoc(fbState.doc(fbState.db, cfg().firebase.collectionPath || "toan12_hk1_results", id));
+    }
+    recordsCache = recordsCache.filter(r => r.id !== id);
+    writeLocalRecords(recordsCache);
+  }
+
+  function getRecords() {
+    return recordsCache.slice();
+  }
+
+  // --- Tự động lưu nháp bài thi ---
+  function saveDraft(draftObj) {
+    try {
+      localStorage.setItem(DRAFT_KEY, JSON.stringify({ ...draftObj, savedAt: Date.now() }));
+    } catch {}
+  }
+
+  function loadDraft() {
+    try {
+      const raw = localStorage.getItem(DRAFT_KEY);
+      if (!raw) return null;
+      const d = JSON.parse(raw);
+      return d && d.examIndex !== undefined && d.student?.name ? d : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function clearDraft() {
+    try { localStorage.removeItem(DRAFT_KEY); } catch {}
+  }
+
+  window.AppStorage = {
+    initStorage,
+    saveResult,
+    deleteResult,
+    getRecords,
+    saveDraft,
+    loadDraft,
+    clearDraft
+  };
+})();

@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="vi" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bộ 24 Đề Ôn Tập HK1 Toán 12</title>
+
+  <!-- KaTeX hiển thị công thức Toán học chuẩn SGK -->
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css" />
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+
+  <!-- Thanh công cụ góc trên phải (chỉ hiện ở màn hình chào mừng) -->
+  <div class="welcome-tools" id="welcomeTools">
+    <button type="button" class="icon-circle-btn" id="welcomeThemeBtn" title="Chuyển chế độ Sáng / Tối">☀️</button>
+    <button type="button" class="icon-circle-btn" id="welcomeAdminBtn" title="Quản trị & Thống kê">
+      ⚙️<span class="status-dot" id="storageStatusDot"></span>
+    </button>
+  </div>
+
+  <!-- 1. MÀN HÌNH ĐĂNG NHẬP -->
+  <main class="welcome-wrapper" id="welcomeScreen">
+    <div class="login-card">
+      <h1 class="login-title" id="appTitleHeading">ÔN TẬP HK I • TOÁN 12</h1>
+      <div class="login-sub" id="appSubtitleHeading">Cấu trúc chuẩn 90 phút • 24 Mã đề độc lập • Tự chấm &amp; Lời giải chi tiết</div>
+
+      <!-- Khôi phục bài đang làm dở -->
+      <div class="draft-banner" id="resumeDraftBox">
+        <div id="resumeDraftText"></div>
+        <div class="draft-banner-actions">
+          <button type="button" class="btn btn-primary" id="resumeDraftBtn">▶ Tiếp tục làm bài</button>
+          <button type="button" class="btn" id="discardDraftBtn">🗑️ Bỏ nháp</button>
+        </div>
+      </div>
+
+      <div class="form-field">
+        <label for="studentName">👤 Họ và tên học sinh *</label>
+        <input type="text" id="studentName" placeholder="VD: Nguyễn Văn An" autocomplete="name" />
+      </div>
+
+      <div class="form-row-2">
+        <div class="form-field">
+          <label for="studentClass">🏫 Lớp *</label>
+          <input type="text" id="studentClass" placeholder="VD: 12A1" />
+        </div>
+        <div class="form-field">
+          <label for="examSelect">📄 Chọn mã đề</label>
+          <select id="examSelect">
+            <option value="random">🎲 Ngẫu nhiên (1/24 đề)</option>
+          </select>
+        </div>
+      </div>
+
+      <label class="toggle-option" for="antiCheatToggle">
+        <input type="checkbox" id="antiCheatToggle" checked />
+        <span>🛡️ <b>Chế độ thi nghiêm túc</b> (cảnh báo rời tab &amp; chống copy đề)</span>
+      </label>
+
+      <div id="customAlert" class="alert-box"></div>
+
+      <button type="button" id="startBtn" class="start-cta-btn">🚀 VÀO THI</button>
+
+      <div class="login-hints">
+        <div><span class="hint-icon">🎲</span><span>24 mã đề<br>101 – 124</span></div>
+        <div><span class="hint-icon">⏱️</span><span>Thời gian<br>90 phút</span></div>
+        <div><span class="hint-icon">💾</span><span>Tự lưu nháp<br>chống mất bài</span></div>
+        <div><span class="hint-icon">📊</span><span>Tự chấm &amp;<br>Xuất Excel</span></div>
+      </div>
+    </div>
+  </main>
+
+  <!-- 2. THANH ĐIỀU KHIỂN TRONG BÀI THI -->
+  <header class="top-control-bar" id="topControlBar">
+    <div class="top-left-info">
+      <div class="top-exam-title">ÔN TẬP CUỐI HK I - TOÁN 12</div>
+      <div class="top-student-meta" id="studentDisplay"></div>
+    </div>
+
+    <div class="top-right-controls">
+      <span class="pill-badge timer-pill" id="timerDisplay">⏰ 90:00</span>
+      <span class="pill-badge exam-code-pill" id="examCodeBadge">Mã đề: 101</span>
+      <span class="pill-badge anticheat-pill" id="antiCheatBadge" title="Số lần rời khỏi tab làm bài">⚠️ Rời tab: 0</span>
+
+      <button type="button" class="btn btn-primary" id="submitBtn">✔ Nộp bài</button>
+      <button type="button" class="btn btn-blue" id="viewAnsBtn" style="display:none;">👁️ Xem lời giải</button>
+      <button type="button" class="btn btn-amber" id="newExamBtn" style="display:none;">🔄 Đề mới</button>
+
+      <button type="button" class="btn btn-purple admin-only-btn" id="rubricBtn">📊 Rubric</button>
+      <button type="button" class="btn btn-blue admin-only-btn" id="lbBtn">🏆 Thống kê</button>
+
+      <button type="button" class="btn btn-icon" id="fullscreenBtn" title="Toàn màn hình">⛶</button>
+      <button type="button" class="btn btn-icon" id="examThemeBtn" title="Chuyển chế độ Sáng / Tối">☀️</button>
+      <button type="button" class="btn btn-icon" id="examAdminBtn" title="Quản trị & Thống kê">
+        ⚙️<span class="status-dot" id="storageStatusDotInner"></span>
+      </button>
+    </div>
+  </header>
+
+  <!-- 3. KHÔNG GIAN LÀM BÀI CHÍNH -->
+  <section class="exam-workspace" id="examWorkspace">
+    <div class="result-banner" id="resultBanner"></div>
+
+    <nav class="part-tabs" id="partTabs">
+      <button type="button" class="part-tab active" data-part="1">Phần I (1–12)</button>
+      <button type="button" class="part-tab" data-part="2">Phần II (1–2)</button>
+      <button type="button" class="part-tab" data-part="3">Phần III (1–4)</button>
+      <button type="button" class="part-tab" data-part="4">Phần IV (Tự luận)</button>
+    </nav>
+
+    <article class="question-stage" id="questionStage">
+      <div class="q-header-meta" id="qHeaderMeta"></div>
+      <div class="q-stem" id="qStem"></div>
+      <div id="qFigureWrap"></div>
+      <div id="qAnswerArea"></div>
+      <div id="qSolutionWrap"></div>
+      <div class="q-footer-dots" id="qFooterDots"></div>
+    </article>
+  </section>
+
+  <!-- 4. THANH ĐIỀU HƯỚNG DƯỚI CÙNG -->
+  <footer class="bottom-dock" id="bottomDock">
+    <button type="button" class="btn" id="prevBtn">◀ Câu trước</button>
+    <div class="dock-counter" id="dockCounter">1 / 21</div>
+    <button type="button" class="btn btn-primary" id="nextBtn">Câu sau ▶</button>
+  </footer>
+
+  <!-- 5. MODALS -->
+  <!-- Modal thông báo / nhập mật mã -->
+  <div class="modal" id="messageModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 class="modal-title" id="messageModalTitle">Thông báo</h3>
+      </div>
+      <div id="messageModalText" style="line-height:1.55;font-size:14.5px;"></div>
+      <div id="messageModalInputWrap" style="display:none;margin-top:12px;">
+        <input type="password" id="messageModalInput" placeholder="Nhập mật mã..."
+          style="width:100%;padding:10px 12px;border-radius:10px;border:1.5px solid var(--border-strong);background:var(--surface-2);color:var(--text);font-size:15px;" />
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn" id="messageModalCloseBtn">Đóng</button>
+        <button type="button" class="btn btn-primary" id="messageModalConfirmBtn" style="display:none;">Xác nhận</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Bảng thống kê / Xếp hạng -->
+  <div class="modal" id="leaderboardModal">
+    <div class="modal-card wide">
+      <div class="modal-header">
+        <div>
+          <h3 class="modal-title">🏆 Bảng thống kê kết quả thi</h3>
+          <div id="lbStorageBadge" style="font-size:12.5px;color:var(--text-muted);margin-top:3px;">💾 Lưu trữ cục bộ</div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-primary" id="exportExcelBtn">📥 Xuất Excel (.xlsx)</button>
+          <button type="button" class="btn" id="closeLbBtn">Đóng</button>
+        </div>
+      </div>
+      <div class="data-table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Họ tên</th>
+              <th>Lớp</th>
+              <th>Mã đề</th>
+              <th>Điểm</th>
+              <th>Rời tab</th>
+              <th>Thời gian nộp</th>
+              <th>Làm bài</th>
+              <th>Thao tác</th>
+            </tr>
+          </thead>
+          <tbody id="leaderboardBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Rubric -->
+  <div class="modal" id="rubricModal">
+    <div class="modal-card wide">
+      <div class="modal-header">
+        <h3 class="modal-title">📊 Đánh giá tiến bộ &amp; Rubric</h3>
+        <button type="button" class="btn" id="closeRubricBtn">Đóng</button>
+      </div>
+      <div class="data-table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Học sinh</th>
+              <th>Lớp</th>
+              <th>Số lượt / Số đề</th>
+              <th>Tiến bộ</th>
+              <th>TB / Cao nhất</th>
+              <th>Mức đạt (Rubric)</th>
+            </tr>
+          </thead>
+          <tbody id="rubricBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Scripts -->
+  <script src="js/config.js"></script>
+  <script src="js/storage.js"></script>
+  <script src="js/exam-generator.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

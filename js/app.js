@@ -1,0 +1,731 @@
+/**
+ * Logic ứng dụng chính: Thi trắc nghiệm + tự luận 24 mã đề Toán 12 HK1
+ * Nâng cấp: Light/Dark theme, Chọn mã đề, Tự động lưu nháp, Chống gian lận nhẹ,
+ * Lưu trữ độc lập (LocalStorage / Supabase / Firebase riêng) & Xuất Excel.
+ */
+(function () {
+  const CFG = window.APP_CONFIG || {};
+  const TOTAL_SEC = (CFG.examDurationMinutes || 90) * 60;
+  const THEME_KEY = "toan12_hk1_theme_v2";
+
+  // --- Trạng thái phiên làm bài ---
+  let activeExam = null;
+  let activeExamIndex = 0;
+  let examItems = [];
+  let currentIndex = 0;
+  let isStarted = false;
+  let isSubmitted = false;
+  let showSolutionsFlag = false;
+  let timerInterval = null;
+  let timeLeft = TOTAL_SEC;
+  let examStartTime = 0;
+  let antiCheatEnabled = true;
+  let tabSwitches = 0;
+  let isAdmin = false;
+  let currentStudent = { name: "", className: "" };
+  let userAnswers = { p1: {}, p2: {}, p3: {} };
+
+  const $ = (id) => document.getElementById(id);
+
+  // =========================================================================
+  // 1. KHỞI TẠO & THEME
+  // =========================================================================
+  function applyTheme(theme) {
+    const t = theme === "light" ? "light" : "dark";
+    document.documentElement.setAttribute("data-theme", t);
+    localStorage.setItem(THEME_KEY, t);
+    const icon = t === "dark" ? "☀️" : "🌙";
+    if ($("welcomeThemeBtn")) $("welcomeThemeBtn").textContent = icon;
+    if ($("examThemeBtn")) $("examThemeBtn").textContent = icon;
+  }
+
+  function toggleTheme() {
+    const cur = document.documentElement.getAttribute("data-theme") || "dark";
+    applyTheme(cur === "dark" ? "light" : "dark");
+  }
+
+  function populateExamSelector() {
+    const sel = $("examSelect");
+    if (!sel) return;
+    for (let i = 0; i < (window.ExamGenerator?.TOTAL_EXAMS || 24); i++) {
+      const opt = document.createElement("option");
+      opt.value = String(i);
+      opt.textContent = `Mã đề ${101 + i}`;
+      sel.appendChild(opt);
+    }
+  }
+
+  function updateStorageIndicator(state, label, tooltip) {
+    ["storageStatusDot", "storageStatusDotInner"].forEach((id) => {
+      const dot = $(id);
+      if (!dot) return;
+      dot.classList.remove("connected", "local", "error");
+      if (state === "connected" || state === "local" || state === "error") {
+        dot.classList.add(state);
+      }
+      if (tooltip) dot.parentElement.title = tooltip;
+    });
+    if ($("lbStorageBadge") && label) $("lbStorageBadge").textContent = label;
+  }
+
+  function checkDraftOnLoad() {
+    const draft = window.AppStorage.loadDraft();
+    const box = $("resumeDraftBox");
+    if (!draft || !box) return;
+    const mins = Math.floor((draft.timeLeft || 0) / 60);
+    $("resumeDraftText").innerHTML =
+      `📌 Phát hiện bài đang làm dở của <b>${escapeHtml(draft.student.name)} (${escapeHtml(draft.student.className)})</b> — <b>Mã đề ${101 + draft.examIndex}</b> (còn ~${mins} phút).`;
+    box.style.display = "block";
+  }
+
+  function escapeHtml(s) {
+    return String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+
+  // =========================================================================
+  // 2. MODAL HELPER
+  // =========================================================================
+  function showMessage(title, text) {
+    $("messageModalTitle").textContent = title || "Thông báo";
+    $("messageModalText").textContent = text;
+    $("messageModalInputWrap").style.display = "none";
+    $("messageModalConfirmBtn").style.display = "none";
+    $("messageModalCloseBtn").textContent = "Đóng";
+    $("messageModal").style.display = "flex";
+  }
+
+  function showConfirm(title, text, onConfirm) {
+    $("messageModalTitle").textContent = title || "Xác nhận";
+    $("messageModalText").textContent = text;
+    $("messageModalInputWrap").style.display = "none";
+    const btn = $("messageModalConfirmBtn");
+    btn.style.display = "inline-flex";
+    btn.textContent = "Xác nhận";
+    btn.onclick = () => {
+      $("messageModal").style.display = "none";
+      onConfirm();
+    };
+    $("messageModalCloseBtn").textContent = "Hủy";
+    $("messageModal").style.display = "flex";
+  }
+
+  function showPasswordPrompt(title, text, onSubmit) {
+    $("messageModalTitle").textContent = title;
+    $("messageModalText").textContent = text;
+    $("messageModalInputWrap").style.display = "block";
+    const inp = $("messageModalInput");
+    inp.value = "";
+    const btn = $("messageModalConfirmBtn");
+    btn.style.display = "inline-flex";
+    btn.textContent = "Mở khóa";
+    const handle = () => {
+      const val = inp.value;
+      $("messageModal").style.display = "none";
+      onSubmit(val);
+    };
+    btn.onclick = handle;
+    inp.onkeydown = (e) => { if (e.key === "Enter") handle(); };
+    $("messageModalCloseBtn").textContent = "Hủy";
+    $("messageModal").style.display = "flex";
+    setTimeout(() => inp.focus(), 60);
+  }
+
+  // =========================================================================
+  // 3. BẮT ĐẦU / KHÔI PHỤC BÀI THI
+  // =========================================================================
+  function launchExam({ examIndex, student, answers, remainingSec, startTime, antiCheat, switches }) {
+    activeExamIndex = examIndex;
+    activeExam = window.ExamGenerator.getExamByIndex(examIndex);
+    examItems = activeExam.items;
+    currentStudent = student;
+    userAnswers = answers || { p1: {}, p2: {}, p3: {} };
+    timeLeft = typeof remainingSec === "number" ? remainingSec : TOTAL_SEC;
+    examStartTime = startTime || Date.now();
+    antiCheatEnabled = Boolean(antiCheat);
+    tabSwitches = switches || 0;
+    isStarted = true;
+    isSubmitted = false;
+    showSolutionsFlag = false;
+    currentIndex = 0;
+
+    $("studentDisplay").textContent = `👤 ${student.name} (${student.className})`;
+    $("examCodeBadge").textContent = `Mã đề: ${activeExam.code}`;
+    $("resultBanner").style.display = "none";
+    $("submitBtn").style.display = "inline-flex";
+    $("viewAnsBtn").style.display = "none";
+    $("newExamBtn").style.display = "none";
+
+    $("welcomeScreen").style.display = "none";
+    $("welcomeTools").style.display = "none";
+    $("topControlBar").style.display = "flex";
+    $("examWorkspace").style.display = "flex";
+    $("bottomDock").style.display = "flex";
+
+    updateAntiCheatUI();
+    updateAdminUI();
+    renderCurrentQuestion();
+    updateTimerDisplay();
+    persistDraft();
+
+    clearInterval(timerInterval);
+    let tickCount = 0;
+    timerInterval = setInterval(() => {
+      timeLeft--;
+      tickCount++;
+      updateTimerDisplay();
+      if (tickCount % 10 === 0) persistDraft();
+      if (timeLeft <= 0) {
+        clearInterval(timerInterval);
+        submitExam(true);
+      }
+    }, 1000);
+  }
+
+  function startNewExam() {
+    const name = $("studentName").value.trim();
+    const className = $("studentClass").value.trim();
+    const alertBox = $("customAlert");
+    if (!name || !className) {
+      alertBox.textContent = "❌ Vui lòng nhập đầy đủ Họ tên và Lớp!";
+      alertBox.style.display = "block";
+      return;
+    }
+    alertBox.style.display = "none";
+
+    const selVal = $("examSelect").value;
+    const examIndex = selVal === "random"
+      ? Math.floor(Math.random() * (window.ExamGenerator?.TOTAL_EXAMS || 24))
+      : Number(selVal);
+
+    launchExam({
+      examIndex,
+      student: { name, className },
+      answers: { p1: {}, p2: {}, p3: {} },
+      remainingSec: TOTAL_SEC,
+      startTime: Date.now(),
+      antiCheat: $("antiCheatToggle").checked,
+      switches: 0
+    });
+  }
+
+  function persistDraft() {
+    if (!isStarted || isSubmitted) return;
+    window.AppStorage.saveDraft({
+      examIndex: activeExamIndex,
+      student: currentStudent,
+      answers: userAnswers,
+      timeLeft,
+      startTime: examStartTime,
+      antiCheat: antiCheatEnabled,
+      switches: tabSwitches
+    });
+  }
+
+  function updateTimerDisplay() {
+    const m = Math.max(0, Math.floor(timeLeft / 60));
+    const s = Math.max(0, timeLeft % 60);
+    $("timerDisplay").textContent = `⏰ ${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+  }
+
+  function updateAntiCheatUI() {
+    const badge = $("antiCheatBadge");
+    const stage = $("questionStage");
+    if (antiCheatEnabled && isStarted && !isSubmitted) {
+      badge.style.display = "inline-flex";
+      badge.textContent = `⚠️ Rời tab: ${tabSwitches}`;
+      stage.classList.add("no-copy");
+    } else {
+      badge.style.display = "none";
+      stage.classList.remove("no-copy");
+    }
+  }
+
+  // Theo dõi rời tab khi bật Chế độ thi nghiêm túc
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden && isStarted && !isSubmitted && antiCheatEnabled) {
+      tabSwitches++;
+      updateAntiCheatUI();
+      persistDraft();
+    }
+  });
+
+  // =========================================================================
+  // 4. HIỂN THỊ CÂU HỎI & TƯƠNG TÁC
+  // =========================================================================
+  function renderMath(el) {
+    if (window.renderMathInElement && el) {
+      window.renderMathInElement(el, {
+        delimiters: [
+          { left: "$$", right: "$$", display: true },
+          { left: "$", right: "$", display: false }
+        ],
+        throwOnError: false
+      });
+    }
+  }
+
+  function isItemAnswered(item) {
+    if (item.part === 1) return Boolean(userAnswers.p1[item.id]);
+    if (item.part === 2) {
+      const ans = userAnswers.p2[item.id] || {};
+      return Object.keys(ans).length > 0;
+    }
+    if (item.part === 3) return Boolean((userAnswers.p3[item.id] || "").trim());
+    return false;
+  }
+
+  function renderCurrentQuestion() {
+    const item = examItems[currentIndex];
+    if (!item) return;
+
+    // Active Part Tab
+    document.querySelectorAll(".part-tab").forEach((btn) => {
+      btn.classList.toggle("active", Number(btn.dataset.part) === item.part);
+    });
+
+    // Header Meta
+    const partNames = { 1: "Phần I • Trắc nghiệm", 2: "Phần II • Đúng / Sai", 3: "Phần III • Trả lời ngắn", 4: "Phần IV • Tự luận" };
+    $("qHeaderMeta").innerHTML = `
+      <span class="q-badge part">${partNames[item.part]} — Câu ${item.qNum}</span>
+      <span class="q-badge level">${escapeHtml(item.level)}</span>
+      <span class="q-badge">${escapeHtml(item.topic)}</span>
+    `;
+
+    // Stem & Figure
+    $("qStem").innerHTML = item.part === 4 ? item.text : `<b>Câu ${item.qNum}.</b> ${item.text}`;
+    $("qFigureWrap").innerHTML = item.svg
+      ? `<div class="q-figure-area"><div class="q-figure-box">${item.svg}</div>${item.svgCaption ? `<div class="q-figure-caption">${escapeHtml(item.svgCaption)}</div>` : ""}</div>`
+      : "";
+
+    // Answer Area
+    const area = $("qAnswerArea");
+    area.innerHTML = "";
+
+    if (item.part === 1) {
+      const grid = document.createElement("div");
+      grid.className = "stage-options-p1";
+      const letters = ["A", "B", "C", "D"];
+      item.options.forEach((optText, idx) => {
+        const letter = letters[idx];
+        const card = document.createElement("div");
+        card.className = "stage-opt-card";
+        const chosen = userAnswers.p1[item.id] === letter;
+        if (isSubmitted) {
+          if (letter === item.answer) card.classList.add("correct");
+          else if (chosen) card.classList.add("wrong");
+        } else if (chosen) {
+          card.classList.add("selected");
+        }
+        card.innerHTML = `<span class="opt-letter">${letter}</span><span>${optText}</span>`;
+        if (!isSubmitted) {
+          card.onclick = () => {
+            userAnswers.p1[item.id] = letter;
+            persistDraft();
+            renderCurrentQuestion();
+          };
+        }
+        grid.appendChild(card);
+      });
+      area.appendChild(grid);
+    } else if (item.part === 2) {
+      const wrap = document.createElement("div");
+      wrap.className = "stage-options-p2";
+      const curAns = userAnswers.p2[item.id] || {};
+      item.statements.forEach((st, idx) => {
+        const row = document.createElement("div");
+        row.className = "p2-row";
+        const val = curAns[idx];
+        const rightAns = item.answer[idx];
+        const badge = isSubmitted
+          ? `<span style="font-size:12.5px;font-weight:700;margin-left:8px;color:${val === rightAns ? "var(--accent)" : "var(--danger)"}">(${rightAns === "Đ" ? "Đúng" : "Sai"})</span>`
+          : "";
+        row.innerHTML = `
+          <div class="p2-text"><b>${st.letter})</b> ${st.text}${badge}</div>
+          <div class="p2-btns">
+            <button type="button" class="p2-btn ${val === "Đ" ? "active-d" : ""}" ${isSubmitted ? "disabled" : ""}>Đúng</button>
+            <button type="button" class="p2-btn ${val === "S" ? "active-s" : ""}" ${isSubmitted ? "disabled" : ""}>Sai</button>
+          </div>
+        `;
+        if (!isSubmitted) {
+          const [btnD, btnS] = row.querySelectorAll(".p2-btn");
+          btnD.onclick = () => {
+            userAnswers.p2[item.id] = { ...(userAnswers.p2[item.id] || {}), [idx]: "Đ" };
+            persistDraft();
+            renderCurrentQuestion();
+          };
+          btnS.onclick = () => {
+            userAnswers.p2[item.id] = { ...(userAnswers.p2[item.id] || {}), [idx]: "S" };
+            persistDraft();
+            renderCurrentQuestion();
+          };
+        }
+        wrap.appendChild(row);
+      });
+      area.appendChild(wrap);
+    } else if (item.part === 3) {
+      const box = document.createElement("div");
+      box.className = "stage-p3-box";
+      const curVal = userAnswers.p3[item.id] || "";
+      box.innerHTML = `
+        <label for="p3Input" style="font-weight:700;">Đáp số:</label>
+        <input type="text" id="p3Input" placeholder="VD: 8,3 hoặc -4" value="${escapeHtml(curVal)}" ${isSubmitted ? "disabled" : ""} />
+        ${isSubmitted ? `<span style="font-weight:700;color:var(--accent);">Đáp án chuẩn: ${escapeHtml(item.answer)}</span>` : ""}
+      `;
+      area.appendChild(box);
+      const inp = box.querySelector("#p3Input");
+      if (inp && !isSubmitted) {
+        inp.addEventListener("input", () => {
+          userAnswers.p3[item.id] = inp.value;
+          persistDraft();
+          renderDots();
+        });
+      }
+    } else {
+      area.innerHTML = `<div class="p4-note">✍️ <b>Phần Tự luận (3,0 điểm):</b> Học sinh trình bày lời giải chi tiết ra giấy, sau khi nộp bài bấm <b>Xem lời giải</b> để tự đối chiếu biểu điểm.</div>`;
+    }
+
+    // Solution
+    $("qSolutionWrap").innerHTML = (isSubmitted && showSolutionsFlag && item.solution)
+      ? `<div class="solution-box"><b>💡 Lời giải chi tiết:</b><br>${item.solution}</div>`
+      : "";
+
+    renderDots();
+    $("dockCounter").textContent = `${currentIndex + 1} / ${examItems.length}`;
+    $("prevBtn").disabled = currentIndex === 0;
+    $("nextBtn").disabled = currentIndex === examItems.length - 1;
+
+    renderMath($("questionStage"));
+  }
+
+  function renderDots() {
+    const wrap = $("qFooterDots");
+    wrap.innerHTML = "";
+    examItems.forEach((it, idx) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "dot-btn";
+      btn.textContent = `${it.part}.${it.qNum}`;
+      if (idx === currentIndex) btn.classList.add("current");
+      if (isSubmitted && it.part !== 4) {
+        btn.classList.add(checkItemCorrect(it) ? "correct" : "wrong");
+      } else if (isItemAnswered(it)) {
+        btn.classList.add("answered");
+      }
+      btn.onclick = () => {
+        currentIndex = idx;
+        renderCurrentQuestion();
+      };
+      wrap.appendChild(btn);
+    });
+  }
+
+  // =========================================================================
+  // 5. CHẤM ĐIỂM & LƯU KẾT QUẢ
+  // =========================================================================
+  function normalizeNum(v) {
+    return String(v || "").trim().replace(",", ".").replace(/\s+/g, "");
+  }
+
+  function checkItemCorrect(item) {
+    if (item.part === 1) return userAnswers.p1[item.id] === item.answer;
+    if (item.part === 2) {
+      const a = userAnswers.p2[item.id] || {};
+      return item.answer.every((v, i) => a[i] === v);
+    }
+    if (item.part === 3) return normalizeNum(userAnswers.p3[item.id]) === normalizeNum(item.answer);
+    return false;
+  }
+
+  function calculateScore() {
+    let p1Score = 0, p2Score = 0, p3Score = 0;
+    examItems.forEach((item) => {
+      if (item.part === 1) {
+        if (userAnswers.p1[item.id] === item.answer) p1Score += 0.25;
+      } else if (item.part === 2) {
+        const a = userAnswers.p2[item.id] || {};
+        let right = 0;
+        item.answer.forEach((v, i) => { if (a[i] === v) right++; });
+        p2Score += [0, 0.1, 0.25, 0.5, 1.0][right] || 0;
+      } else if (item.part === 3) {
+        if (normalizeNum(userAnswers.p3[item.id]) === normalizeNum(item.answer)) p3Score += 0.5;
+      }
+    });
+    const total = Math.round((p1Score + p2Score + p3Score) * 100) / 100;
+    return { p1Score, p2Score, p3Score, total };
+  }
+
+  async function submitExam(auto = false) {
+    if (isSubmitted) return;
+    if (!auto) {
+      showConfirm("Nộp bài thi", "Bạn có chắc chắn muốn nộp bài và chấm điểm ngay bây giờ?", () => finalizeSubmit());
+    } else {
+      finalizeSubmit();
+    }
+  }
+
+  async function finalizeSubmit() {
+    isSubmitted = true;
+    showSolutionsFlag = true;
+    clearInterval(timerInterval);
+    window.AppStorage.clearDraft();
+    if ($("resumeDraftBox")) $("resumeDraftBox").style.display = "none";
+    updateAntiCheatUI();
+
+    const { p1Score, p2Score, p3Score, total } = calculateScore();
+    const durationSec = Math.max(1, Math.round((Date.now() - examStartTime) / 1000));
+    const prevRecords = window.AppStorage.getRecords().filter(
+      (r) => r.name.toLowerCase() === currentStudent.name.toLowerCase() && r.className.toLowerCase() === currentStudent.className.toLowerCase()
+    );
+
+    const saved = await window.AppStorage.saveResult({
+      name: currentStudent.name,
+      className: currentStudent.className,
+      examCode: activeExam.code,
+      attempt: prevRecords.length + 1,
+      durationSec,
+      score: total,
+      tabSwitches,
+      startTime: examStartTime,
+      timestamp: Date.now()
+    });
+
+    const storageNote = saved.mode === "local" ? "Đã lưu cục bộ trên máy" : `Đã đồng bộ lên ${saved.mode.toUpperCase()}`;
+    $("resultBanner").innerHTML = `
+      <div style="font-size:18px;font-weight:800;color:var(--accent);margin-bottom:6px;">
+        🎉 KẾT QUẢ BÀI LÀM (TRẮC NGHIỆM 7,0 ĐIỂM): ${total.toFixed(2)} / 7,00 điểm
+      </div>
+      <div>
+        • Phần I: <b>${p1Score.toFixed(2)}/3,00đ</b> &nbsp;|&nbsp;
+        Phần II: <b>${p2Score.toFixed(2)}/2,00đ</b> &nbsp;|&nbsp;
+        Phần III: <b>${p3Score.toFixed(2)}/2,00đ</b> &nbsp;|&nbsp;
+        Phần IV: <i>Tự luận 3,00đ (đối chiếu lời giải)</i>
+      </div>
+      <div style="font-size:13px;color:var(--text-muted);margin-top:6px;">
+        ⏱️ Thời gian làm: ${Math.floor(durationSec / 60)} phút ${durationSec % 60} giây • Rời tab: ${tabSwitches} lần • ${storageNote}
+      </div>
+    `;
+    $("resultBanner").style.display = "block";
+    $("submitBtn").style.display = "none";
+    $("viewAnsBtn").style.display = "inline-flex";
+    $("newExamBtn").style.display = "inline-flex";
+    renderCurrentQuestion();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  // =========================================================================
+  // 6. QUẢN TRỊ (ADMIN), RUBRIC & XUẤT EXCEL
+  // =========================================================================
+  function updateAdminUI() {
+    document.querySelectorAll(".admin-only-btn").forEach((btn) => {
+      btn.style.display = isAdmin ? "inline-flex" : "none";
+    });
+  }
+
+  function openAdminFlow() {
+    if (isAdmin) {
+      openLeaderboard();
+      return;
+    }
+    showPasswordPrompt(
+      "🔐 Quản trị viên",
+      "Nhập mật mã Admin để xem Thống kê, Rubric & Xuất Excel (mặc định trong js/config.js):",
+      (code) => {
+        if (code === (CFG.adminPasscode || "admin123")) {
+          isAdmin = true;
+          updateAdminUI();
+          openLeaderboard();
+        } else {
+          showMessage("Sai mật mã", "❌ Mật mã Admin không chính xác!");
+        }
+      }
+    );
+  }
+
+  function fmtTime(ts) {
+    if (!ts) return "—";
+    return new Date(ts).toLocaleString("vi-VN", { hour12: false });
+  }
+
+  function openLeaderboard() {
+    const records = window.AppStorage.getRecords().sort((a, b) => b.score - a.score || a.durationSec - b.durationSec);
+    const body = $("leaderboardBody");
+    if (!records.length) {
+      body.innerHTML = `<tr><td colspan="9" style="text-align:center;color:var(--text-muted);padding:18px;">Chưa có dữ liệu bài làm nào.</td></tr>`;
+    } else {
+      body.innerHTML = records.map((r, i) => {
+        const dur = `${Math.floor(r.durationSec / 60)}p${r.durationSec % 60}s`;
+        return `
+          <tr>
+            <td>${i + 1}</td>
+            <td><b>${escapeHtml(r.name)}</b></td>
+            <td>${escapeHtml(r.className)}</td>
+            <td>Đề ${escapeHtml(r.examCode)}</td>
+            <td><b>${Number(r.score).toFixed(2)}</b></td>
+            <td>${r.tabSwitches || 0}</td>
+            <td>${fmtTime(r.timestamp)}</td>
+            <td>${dur}</td>
+            <td><button type="button" class="btn btn-danger" style="padding:4px 9px;font-size:12px;" data-del-id="${escapeHtml(r.id)}">Xóa</button></td>
+          </tr>
+        `;
+      }).join("");
+      body.querySelectorAll("[data-del-id]").forEach((btn) => {
+        btn.onclick = () => {
+          const id = btn.dataset.delId;
+          showPasswordPrompt("Xóa bản ghi", "Nhập mật mã xóa để xác nhận:", async (pass) => {
+            if (pass === (CFG.deletePasscode || "12345@")) {
+              await window.AppStorage.deleteResult(id);
+              openLeaderboard();
+            } else {
+              showMessage("Sai mật mã", "❌ Mật mã xóa không đúng!");
+            }
+          });
+        };
+      });
+    }
+    $("leaderboardModal").style.display = "flex";
+  }
+
+  function openRubric() {
+    const records = window.AppStorage.getRecords().sort((a, b) => a.timestamp - b.timestamp);
+    const map = new Map();
+    records.forEach((r) => {
+      const key = `${r.name.toLowerCase()}__${r.className.toLowerCase()}`;
+      if (!map.has(key)) map.set(key, { name: r.name, className: r.className, attempts: [], exams: new Set() });
+      const st = map.get(key);
+      st.attempts.push(Number(r.score));
+      st.exams.add(r.examCode);
+    });
+
+    const body = $("rubricBody");
+    const list = Array.from(map.values());
+    if (!list.length) {
+      body.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:18px;">Chưa có dữ liệu đánh giá.</td></tr>`;
+    } else {
+      body.innerHTML = list.map((st) => {
+        const avg = (st.attempts.reduce((a, b) => a + b, 0) / st.attempts.length).toFixed(2);
+        const max = Math.max(...st.attempts).toFixed(2);
+        const delta = st.attempts.length > 1 ? (st.attempts[st.attempts.length - 1] - st.attempts[0]).toFixed(2) : "0.00";
+        const numAvg = Number(avg);
+        const badge = numAvg >= 6 ? ["Xuất sắc", "rubric-xs"] : numAvg >= 5 ? ["Khá", "rubric-k"] : numAvg >= 3.5 ? ["Đạt", "rubric-d"] : ["Cần cố gắng", "rubric-cd"];
+        return `
+          <tr>
+            <td><b>${escapeHtml(st.name)}</b></td>
+            <td>${escapeHtml(st.className)}</td>
+            <td>${st.attempts.length} lượt • ${st.exams.size}/24 đề</td>
+            <td>${Number(delta) >= 0 ? "+" : ""}${delta}đ</td>
+            <td>TB: ${avg} / Max: ${max}</td>
+            <td><span class="rubric-badge ${badge[1]}">${badge[0]}</span></td>
+          </tr>
+        `;
+      }).join("");
+    }
+    $("rubricModal").style.display = "flex";
+  }
+
+  function loadXLSX() {
+    return new Promise((resolve, reject) => {
+      if (window.XLSX) return resolve(window.XLSX);
+      const s = document.createElement("script");
+      s.src = "https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js";
+      s.onload = () => resolve(window.XLSX);
+      s.onerror = reject;
+      document.head.appendChild(s);
+    });
+  }
+
+  async function exportExcel() {
+    const records = window.AppStorage.getRecords();
+    if (!records.length) {
+      showMessage("Xuất Excel", "Chưa có dữ liệu bài làm để xuất!");
+      return;
+    }
+    try {
+      const XLSX = await loadXLSX();
+      const rows = records.map((r, i) => ({
+        "Hạng": i + 1,
+        "Họ tên": r.name,
+        "Lớp": r.className,
+        "Mã đề": r.examCode,
+        "Điểm (TN / 7)": Number(r.score).toFixed(2),
+        "Rời tab": r.tabSwitches || 0,
+        "Thời gian làm (giây)": r.durationSec,
+        "Thời điểm nộp": fmtTime(r.timestamp)
+      }));
+      const wb = XLSX.utils.book_new();
+      const ws = XLSX.utils.json_to_sheet(rows);
+      XLSX.utils.book_append_sheet(wb, ws, "KetQuaThi");
+      XLSX.writeFile(wb, `KetQua_Toan12_HK1_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    } catch (e) {
+      showMessage("Lỗi xuất Excel", "Không thể tải thư viện SheetJS. Vui lòng kiểm tra kết nối mạng.");
+    }
+  }
+
+  // =========================================================================
+  // 7. GẮN SỰ KIỆN
+  // =========================================================================
+  document.addEventListener("DOMContentLoaded", () => {
+    if (CFG.appTitle) $("appTitleHeading").textContent = CFG.appTitle;
+    if (CFG.appSubtitle) $("appSubtitleHeading").textContent = CFG.appSubtitle;
+
+    applyTheme(localStorage.getItem(THEME_KEY) || "dark");
+    populateExamSelector();
+    checkDraftOnLoad();
+    window.AppStorage.initStorage(updateStorageIndicator);
+
+    $("welcomeThemeBtn").onclick = toggleTheme;
+    $("examThemeBtn").onclick = toggleTheme;
+    $("welcomeAdminBtn").onclick = openAdminFlow;
+    $("examAdminBtn").onclick = openAdminFlow;
+    $("startBtn").onclick = startNewExam;
+    $("submitBtn").onclick = () => submitExam(false);
+
+    $("resumeDraftBtn").onclick = () => {
+      const d = window.AppStorage.loadDraft();
+      if (d) launchExam(d);
+    };
+    $("discardDraftBtn").onclick = () => {
+      window.AppStorage.clearDraft();
+      $("resumeDraftBox").style.display = "none";
+    };
+
+    $("viewAnsBtn").onclick = () => {
+      showSolutionsFlag = !showSolutionsFlag;
+      $("viewAnsBtn").textContent = showSolutionsFlag ? "🙈 Ẩn lời giải" : "👁️ Xem lời giải";
+      renderCurrentQuestion();
+    };
+
+    $("newExamBtn").onclick = () => {
+      isStarted = false;
+      isSubmitted = false;
+      clearInterval(timerInterval);
+      $("topControlBar").style.display = "none";
+      $("examWorkspace").style.display = "none";
+      $("bottomDock").style.display = "none";
+      $("welcomeScreen").style.display = "flex";
+      $("welcomeTools").style.display = "flex";
+    };
+
+    $("fullscreenBtn").onclick = () => {
+      if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
+      else document.exitFullscreen?.().catch(() => {});
+    };
+
+    $("prevBtn").onclick = () => { if (currentIndex > 0) { currentIndex--; renderCurrentQuestion(); } };
+    $("nextBtn").onclick = () => { if (currentIndex < examItems.length - 1) { currentIndex++; renderCurrentQuestion(); } };
+
+    document.querySelectorAll(".part-tab").forEach((btn) => {
+      btn.onclick = () => {
+        const part = Number(btn.dataset.part);
+        const idx = examItems.findIndex((it) => it.part === part);
+        if (idx >= 0) { currentIndex = idx; renderCurrentQuestion(); }
+      };
+    });
+
+    $("lbBtn").onclick = openLeaderboard;
+    $("rubricBtn").onclick = openRubric;
+    $("exportExcelBtn").onclick = exportExcel;
+    $("closeLbBtn").onclick = () => { $("leaderboardModal").style.display = "none"; };
+    $("closeRubricBtn").onclick = () => { $("rubricModal").style.display = "none"; };
+    $("messageModalCloseBtn").onclick = () => { $("messageModal").style.display = "none"; };
+  });
+})();
