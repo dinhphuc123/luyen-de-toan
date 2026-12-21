@@ -1,7 +1,9 @@
 /**
- * Logic ứng dụng chính: Thi trắc nghiệm + tự luận 24 mã đề Toán 12 HK1
- * Nâng cấp: Light/Dark theme, Chọn mã đề, Tự động lưu nháp, Chống gian lận nhẹ,
- * Lưu trữ độc lập (LocalStorage / Supabase / Firebase riêng) & Xuất Excel.
+ * Logic ứng dụng chính — Phiên bản Chuyên nghiệp:
+ * - Bố cục 2 cột (Đề bài + Phiếu trả lời), Thanh tiến độ, Đánh dấu xem lại (🚩)
+ * - Phím tắt bàn phím (←/→, A–D, F), Cảnh báo câu chưa làm trước khi nộp
+ * - Lọc câu sai sau khi nộp, Thống kê Admin có KPI + Tìm kiếm + Lọc mã đề + Xuất Excel
+ * - Lưu trữ độc lập (LocalStorage / Firebase riêng / Supabase) + Tự lưu nháp
  */
 (function () {
   const CFG = window.APP_CONFIG || {};
@@ -16,6 +18,7 @@
   let isStarted = false;
   let isSubmitted = false;
   let showSolutionsFlag = false;
+  let onlyWrongFilter = false;
   let timerInterval = null;
   let timeLeft = TOTAL_SEC;
   let examStartTime = 0;
@@ -24,6 +27,7 @@
   let isAdmin = false;
   let currentStudent = { name: "", className: "" };
   let userAnswers = { p1: {}, p2: {}, p3: {} };
+  let flaggedIds = new Set();
 
   const $ = (id) => document.getElementById(id);
 
@@ -167,12 +171,13 @@
     });
   }
 
-  function launchExam({ examIndex, student, answers, remainingSec, startTime, antiCheat, switches }) {
+  function launchExam({ examIndex, student, answers, remainingSec, startTime, antiCheat, switches, flagged }) {
     activeExamIndex = examIndex;
     activeExam = getExamByKey(examIndex);
     examItems = activeExam.items;
     currentStudent = student;
     userAnswers = answers || { p1: {}, p2: {}, p3: {} };
+    flaggedIds = new Set(Array.isArray(flagged) ? flagged : []);
     timeLeft = typeof remainingSec === "number" ? remainingSec : TOTAL_SEC;
     examStartTime = startTime || Date.now();
     antiCheatEnabled = Boolean(antiCheat);
@@ -180,6 +185,7 @@
     isStarted = true;
     isSubmitted = false;
     showSolutionsFlag = false;
+    onlyWrongFilter = false;
     currentIndex = 0;
 
     $("studentDisplay").textContent = `👤 ${student.name} (${student.className})`;
@@ -188,6 +194,8 @@
     $("submitBtn").style.display = "inline-flex";
     $("viewAnsBtn").style.display = "none";
     $("newExamBtn").style.display = "none";
+    $("wrongFilterBtn").style.display = "none";
+    $("wrongFilterBtn").classList.remove("active");
 
     $("welcomeScreen").style.display = "none";
     $("welcomeTools").style.display = "none";
@@ -239,7 +247,8 @@
       remainingSec: TOTAL_SEC,
       startTime: Date.now(),
       antiCheat: $("antiCheatToggle").checked,
-      switches: 0
+      switches: 0,
+      flagged: []
     });
   }
 
@@ -252,7 +261,8 @@
       timeLeft,
       startTime: examStartTime,
       antiCheat: antiCheatEnabled,
-      switches: tabSwitches
+      switches: tabSwitches,
+      flagged: Array.from(flaggedIds)
     });
   }
 
@@ -275,7 +285,6 @@
     }
   }
 
-  // Theo dõi rời tab khi bật Chế độ thi nghiêm túc
   document.addEventListener("visibilitychange", () => {
     if (document.hidden && isStarted && !isSubmitted && antiCheatEnabled) {
       tabSwitches++;
@@ -285,7 +294,7 @@
   });
 
   // =========================================================================
-  // 4. HIỂN THỊ CÂU HỎI & TƯƠNG TÁC
+  // 4. HIỂN THỊ CÂU HỎI, TIẾN ĐỘ, ĐÁNH DẤU & PHÍM TẮT
   // =========================================================================
   function renderMath(el) {
     if (window.renderMathInElement && el) {
@@ -309,16 +318,32 @@
     return false;
   }
 
+  function updateProgressBar() {
+    const gradable = examItems.filter((it) => it.part !== 4);
+    const done = gradable.filter(isItemAnswered).length;
+    const pct = gradable.length ? Math.round((done / gradable.length) * 100) : 0;
+    $("progressText").textContent = `Tiến độ: ${done} / ${gradable.length} câu trắc nghiệm${flaggedIds.size ? ` • 🚩 ${flaggedIds.size} câu xem lại` : ""}`;
+    $("progressPercent").textContent = `${pct}%`;
+    $("progressFill").style.width = `${pct}%`;
+  }
+
+  function toggleFlagCurrent() {
+    const item = examItems[currentIndex];
+    if (!item) return;
+    if (flaggedIds.has(item.id)) flaggedIds.delete(item.id);
+    else flaggedIds.add(item.id);
+    persistDraft();
+    renderCurrentQuestion();
+  }
+
   function renderCurrentQuestion() {
     const item = examItems[currentIndex];
     if (!item) return;
 
-    // Active Part Tab
     document.querySelectorAll(".part-tab").forEach((btn) => {
       btn.classList.toggle("active", Number(btn.dataset.part) === item.part);
     });
 
-    // Header Meta
     const partNames = { 1: "Phần I • Trắc nghiệm", 2: "Phần II • Đúng / Sai", 3: "Phần III • Trả lời ngắn", 4: "Phần IV • Tự luận" };
     $("qHeaderMeta").innerHTML = `
       <span class="q-badge part">${partNames[item.part]} — Câu ${item.qNum}</span>
@@ -326,13 +351,16 @@
       <span class="q-badge">${escapeHtml(item.topic)}</span>
     `;
 
-    // Stem & Figure
+    const fBtn = $("flagBtn");
+    const isFlagged = flaggedIds.has(item.id);
+    fBtn.classList.toggle("flagged", isFlagged);
+    fBtn.textContent = isFlagged ? "🚩 Đã đánh dấu" : "🚩 Xem lại";
+
     $("qStem").innerHTML = item.part === 4 ? item.text : `<b>Câu ${item.qNum}.</b> ${item.text}`;
     $("qFigureWrap").innerHTML = item.svg
       ? `<div class="q-figure-area"><div class="q-figure-box">${item.svg}</div>${item.svgCaption ? `<div class="q-figure-caption">${escapeHtml(item.svgCaption)}</div>` : ""}</div>`
       : "";
 
-    // Answer Area
     const area = $("qAnswerArea");
     area.innerHTML = "";
 
@@ -372,7 +400,7 @@
         const val = curAns[idx];
         const rightAns = item.answer[idx];
         const badge = isSubmitted
-          ? `<span style="font-size:12.5px;font-weight:700;margin-left:8px;color:${val === rightAns ? "var(--accent)" : "var(--danger)"}">(${rightAns === "Đ" ? "Đúng" : "Sai"})</span>`
+          ? `<span style="font-size:12.5px;font-weight:700;margin-left:8px;color:${val === rightAns ? "var(--accent-bright)" : "var(--danger)"}">(${rightAns === "Đ" ? "Đúng" : "Sai"})</span>`
           : "";
         row.innerHTML = `
           <div class="p2-text"><b>${st.letter})</b> ${st.text}${badge}</div>
@@ -404,7 +432,7 @@
       box.innerHTML = `
         <label for="p3Input" style="font-weight:700;">Đáp số:</label>
         <input type="text" id="p3Input" placeholder="VD: 8,3 hoặc -4" value="${escapeHtml(curVal)}" ${isSubmitted ? "disabled" : ""} />
-        ${isSubmitted ? `<span style="font-weight:700;color:var(--accent);">Đáp án chuẩn: ${escapeHtml(item.answer)}</span>` : ""}
+        ${isSubmitted ? `<span style="font-weight:700;color:var(--accent-bright);">Đáp án chuẩn: ${escapeHtml(item.answer)}</span>` : ""}
       `;
       area.appendChild(box);
       const inp = box.querySelector("#p3Input");
@@ -413,18 +441,19 @@
           userAnswers.p3[item.id] = inp.value;
           persistDraft();
           renderDots();
+          updateProgressBar();
         });
       }
     } else {
       area.innerHTML = `<div class="p4-note">✍️ <b>Phần Tự luận (3,0 điểm):</b> Học sinh trình bày lời giải chi tiết ra giấy, sau khi nộp bài bấm <b>Xem lời giải</b> để tự đối chiếu biểu điểm.</div>`;
     }
 
-    // Solution
     $("qSolutionWrap").innerHTML = (isSubmitted && showSolutionsFlag && item.solution)
       ? `<div class="solution-box"><b>💡 Lời giải chi tiết:</b><br>${item.solution}</div>`
       : "";
 
     renderDots();
+    updateProgressBar();
     $("dockCounter").textContent = `${currentIndex + 1} / ${examItems.length}`;
     $("prevBtn").disabled = currentIndex === 0;
     $("nextBtn").disabled = currentIndex === examItems.length - 1;
@@ -436,11 +465,13 @@
     const wrap = $("qFooterDots");
     wrap.innerHTML = "";
     examItems.forEach((it, idx) => {
+      if (onlyWrongFilter && isSubmitted && (it.part === 4 || checkItemCorrect(it))) return;
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "dot-btn";
       btn.textContent = `${it.part}.${it.qNum}`;
       if (idx === currentIndex) btn.classList.add("current");
+      if (flaggedIds.has(it.id)) btn.classList.add("flagged");
       if (isSubmitted && it.part !== 4) {
         btn.classList.add(checkItemCorrect(it) ? "correct" : "wrong");
       } else if (isItemAnswered(it)) {
@@ -453,6 +484,30 @@
       wrap.appendChild(btn);
     });
   }
+
+  // Phím tắt bàn phím khi làm bài
+  document.addEventListener("keydown", (e) => {
+    if (!isStarted) return;
+    const tag = (e.target?.tagName || "").toLowerCase();
+    if (tag === "input" || tag === "textarea" || tag === "select") return;
+    if (document.querySelector('.modal[style*="flex"]')) return;
+
+    if (e.key === "ArrowLeft" && currentIndex > 0) {
+      currentIndex--; renderCurrentQuestion();
+    } else if (e.key === "ArrowRight" && currentIndex < examItems.length - 1) {
+      currentIndex++; renderCurrentQuestion();
+    } else if (e.key.toLowerCase() === "f") {
+      toggleFlagCurrent();
+    } else if (!isSubmitted && examItems[currentIndex]?.part === 1) {
+      const map = { a: "A", b: "B", c: "C", d: "D", "1": "A", "2": "B", "3": "C", "4": "D" };
+      const letter = map[e.key.toLowerCase()];
+      if (letter) {
+        userAnswers.p1[examItems[currentIndex].id] = letter;
+        persistDraft();
+        renderCurrentQuestion();
+      }
+    }
+  });
 
   // =========================================================================
   // 5. CHẤM ĐIỂM & LƯU KẾT QUẢ
@@ -492,7 +547,14 @@
   async function submitExam(auto = false) {
     if (isSubmitted) return;
     if (!auto) {
-      showConfirm("Nộp bài thi", "Bạn có chắc chắn muốn nộp bài và chấm điểm ngay bây giờ?", () => finalizeSubmit());
+      const gradable = examItems.filter((it) => it.part !== 4);
+      const done = gradable.filter(isItemAnswered).length;
+      const missing = gradable.length - done;
+      let msg = `Bạn đã trả lời ${done}/${gradable.length} câu trắc nghiệm.`;
+      if (missing > 0) msg += `\n⚠️ Còn ${missing} câu chưa làm.`;
+      if (flaggedIds.size > 0) msg += `\n🚩 Có ${flaggedIds.size} câu đang đánh dấu xem lại.`;
+      msg += `\n\nBạn có chắc chắn muốn nộp bài ngay?`;
+      showConfirm("Xác nhận nộp bài", msg, () => finalizeSubmit());
     } else {
       finalizeSubmit();
     }
@@ -526,12 +588,19 @@
 
     const storageNote = saved.mode === "local" ? "Đã lưu cục bộ trên máy" : `Đã đồng bộ lên ${saved.mode.toUpperCase()}`;
     const is10Scale = activeExam.maxScore === 10;
+    const maxNum = is10Scale ? 10 : 7;
+    const ratio = total / maxNum;
+    const rankLabel = ratio >= 0.85 ? "🏆 Xuất sắc" : ratio >= 0.7 ? "🌟 Khá" : ratio >= 0.5 ? "✅ Đạt" : "📘 Cần ôn thêm";
     const p1Max = (examItems.filter(i => i.part === 1).length * 0.25).toFixed(2).replace(".", ",");
     const p2Max = (examItems.filter(i => i.part === 2).length * 1.0).toFixed(2).replace(".", ",");
     const p3Max = (examItems.filter(i => i.part === 3).length * 0.5).toFixed(2).replace(".", ",");
+
     $("resultBanner").innerHTML = `
-      <div style="font-size:18px;font-weight:800;color:var(--accent);margin-bottom:6px;">
-        🎉 KẾT QUẢ BÀI LÀM${is10Scale ? "" : " (TRẮC NGHIỆM 7,0 ĐIỂM)"}: ${total.toFixed(2)} / ${is10Scale ? "10,00" : "7,00"} điểm
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:8px;">
+        <div style="font-size:19px;font-weight:800;color:var(--accent-bright);">
+          🎉 KẾT QUẢ: ${total.toFixed(2)} / ${is10Scale ? "10,00" : "7,00"} điểm
+        </div>
+        <span class="pill-badge" style="border-color:var(--accent);color:var(--accent-bright);">${rankLabel}</span>
       </div>
       <div>
         • Phần I: <b>${p1Score.toFixed(2)}/${p1Max}đ</b> &nbsp;|&nbsp;
@@ -545,13 +614,15 @@
     $("resultBanner").style.display = "block";
     $("submitBtn").style.display = "none";
     $("viewAnsBtn").style.display = "inline-flex";
+    $("viewAnsBtn").textContent = "🙈 Ẩn lời giải";
     $("newExamBtn").style.display = "inline-flex";
+    $("wrongFilterBtn").style.display = "inline-flex";
     renderCurrentQuestion();
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   // =========================================================================
-  // 6. QUẢN TRỊ (ADMIN), RUBRIC & XUẤT EXCEL
+  // 6. QUẢN TRỊ (ADMIN), KPI, BỘ LỌC, RUBRIC & XUẤT EXCEL
   // =========================================================================
   function updateAdminUI() {
     document.querySelectorAll(".admin-only-btn").forEach((btn) => {
@@ -566,7 +637,7 @@
     }
     showPasswordPrompt(
       "🔐 Quản trị viên",
-      "Nhập mật mã Admin để xem Thống kê, Rubric & Xuất Excel (mặc định trong js/config.js):",
+      "Nhập mật mã Admin để xem Thống kê, Rubric & Xuất Excel:",
       (code) => {
         if (code === (CFG.adminPasscode || "admin123")) {
           isAdmin = true;
@@ -584,42 +655,71 @@
     return new Date(ts).toLocaleString("vi-VN", { hour12: false });
   }
 
-  function openLeaderboard() {
-    const records = window.AppStorage.getRecords().sort((a, b) => b.score - a.score || a.durationSec - b.durationSec);
+  function populateAdminExamFilter(records) {
+    const sel = $("lbExamFilter");
+    if (!sel) return;
+    const prev = sel.value;
+    const codes = Array.from(new Set(records.map((r) => r.examCode).filter(Boolean))).sort();
+    sel.innerHTML = `<option value="">Tất cả mã đề</option>` + codes.map((c) => `<option value="${escapeHtml(c)}">Mã đề ${escapeHtml(c)}</option>`).join("");
+    sel.value = codes.includes(prev) ? prev : "";
+  }
+
+  function renderLeaderboardRows() {
+    const all = window.AppStorage.getRecords().sort((a, b) => b.score - a.score || a.durationSec - b.durationSec);
+    const q = ($("lbSearchInput")?.value || "").trim().toLowerCase();
+    const examF = $("lbExamFilter")?.value || "";
+    const filtered = all.filter((r) => {
+      const matchQ = !q || r.name.toLowerCase().includes(q) || r.className.toLowerCase().includes(q);
+      const matchE = !examF || r.examCode === examF;
+      return matchQ && matchE;
+    });
+
+    // KPI Cards
+    $("kpiTotal").textContent = String(filtered.length);
+    const avg = filtered.length ? (filtered.reduce((s, r) => s + Number(r.score), 0) / filtered.length).toFixed(2) : "0.00";
+    const max = filtered.length ? Math.max(...filtered.map((r) => Number(r.score))).toFixed(2) : "0.00";
+    $("kpiAvg").textContent = avg;
+    $("kpiMax").textContent = max;
+
     const body = $("leaderboardBody");
-    if (!records.length) {
-      body.innerHTML = `<tr><td colspan="9" style="text-align:center;color:var(--text-muted);padding:18px;">Chưa có dữ liệu bài làm nào.</td></tr>`;
-    } else {
-      body.innerHTML = records.map((r, i) => {
-        const dur = `${Math.floor(r.durationSec / 60)}p${r.durationSec % 60}s`;
-        return `
-          <tr>
-            <td>${i + 1}</td>
-            <td><b>${escapeHtml(r.name)}</b></td>
-            <td>${escapeHtml(r.className)}</td>
-            <td>Đề ${escapeHtml(r.examCode)}</td>
-            <td><b>${Number(r.score).toFixed(2)}</b></td>
-            <td>${r.tabSwitches || 0}</td>
-            <td>${fmtTime(r.timestamp)}</td>
-            <td>${dur}</td>
-            <td><button type="button" class="btn btn-danger" style="padding:4px 9px;font-size:12px;" data-del-id="${escapeHtml(r.id)}">Xóa</button></td>
-          </tr>
-        `;
-      }).join("");
-      body.querySelectorAll("[data-del-id]").forEach((btn) => {
-        btn.onclick = () => {
-          const id = btn.dataset.delId;
-          showPasswordPrompt("Xóa bản ghi", "Nhập mật mã xóa để xác nhận:", async (pass) => {
-            if (pass === (CFG.deletePasscode || "12345@")) {
-              await window.AppStorage.deleteResult(id);
-              openLeaderboard();
-            } else {
-              showMessage("Sai mật mã", "❌ Mật mã xóa không đúng!");
-            }
-          });
-        };
-      });
+    if (!filtered.length) {
+      body.innerHTML = `<tr><td colspan="9" style="text-align:center;color:var(--text-muted);padding:18px;">Chưa có dữ liệu phù hợp.</td></tr>`;
+      return;
     }
+    body.innerHTML = filtered.map((r, i) => {
+      const dur = `${Math.floor(r.durationSec / 60)}p${r.durationSec % 60}s`;
+      return `
+        <tr>
+          <td>${i + 1}</td>
+          <td><b>${escapeHtml(r.name)}</b></td>
+          <td>${escapeHtml(r.className)}</td>
+          <td>Đề ${escapeHtml(r.examCode)}</td>
+          <td><b>${Number(r.score).toFixed(2)}</b></td>
+          <td>${r.tabSwitches || 0}</td>
+          <td>${fmtTime(r.timestamp)}</td>
+          <td>${dur}</td>
+          <td><button type="button" class="btn btn-danger" style="padding:4px 9px;font-size:12px;" data-del-id="${escapeHtml(r.id)}">Xóa</button></td>
+        </tr>
+      `;
+    }).join("");
+    body.querySelectorAll("[data-del-id]").forEach((btn) => {
+      btn.onclick = () => {
+        const id = btn.dataset.delId;
+        showPasswordPrompt("Xóa bản ghi", "Nhập mật mã xóa để xác nhận:", async (pass) => {
+          if (pass === (CFG.deletePasscode || "12345@")) {
+            await window.AppStorage.deleteResult(id);
+            openLeaderboard();
+          } else {
+            showMessage("Sai mật mã", "❌ Mật mã xóa không đúng!");
+          }
+        });
+      };
+    });
+  }
+
+  function openLeaderboard() {
+    populateAdminExamFilter(window.AppStorage.getRecords());
+    renderLeaderboardRows();
     $("leaderboardModal").style.display = "flex";
   }
 
@@ -649,7 +749,7 @@
           <tr>
             <td><b>${escapeHtml(st.name)}</b></td>
             <td>${escapeHtml(st.className)}</td>
-            <td>${st.attempts.length} lượt • ${st.exams.size}/24 đề</td>
+            <td>${st.attempts.length} lượt • ${st.exams.size} đề</td>
             <td>${Number(delta) >= 0 ? "+" : ""}${delta}đ</td>
             <td>TB: ${avg} / Max: ${max}</td>
             <td><span class="rubric-badge ${badge[1]}">${badge[0]}</span></td>
@@ -684,7 +784,7 @@
         "Họ tên": r.name,
         "Lớp": r.className,
         "Mã đề": r.examCode,
-        "Điểm (TN / 7)": Number(r.score).toFixed(2),
+        "Điểm": Number(r.score).toFixed(2),
         "Rời tab": r.tabSwitches || 0,
         "Thời gian làm (giây)": r.durationSec,
         "Thời điểm nộp": fmtTime(r.timestamp)
@@ -716,6 +816,13 @@
     $("examAdminBtn").onclick = openAdminFlow;
     $("startBtn").onclick = startNewExam;
     $("submitBtn").onclick = () => submitExam(false);
+    $("flagBtn").onclick = toggleFlagCurrent;
+
+    $("wrongFilterBtn").onclick = () => {
+      onlyWrongFilter = !onlyWrongFilter;
+      $("wrongFilterBtn").classList.toggle("active", onlyWrongFilter);
+      renderDots();
+    };
 
     $("resumeDraftBtn").onclick = () => {
       const d = window.AppStorage.loadDraft();
@@ -762,6 +869,8 @@
     $("lbBtn").onclick = openLeaderboard;
     $("rubricBtn").onclick = openRubric;
     $("exportExcelBtn").onclick = exportExcel;
+    $("lbSearchInput").addEventListener("input", renderLeaderboardRows);
+    $("lbExamFilter").addEventListener("change", renderLeaderboardRows);
     $("closeLbBtn").onclick = () => { $("leaderboardModal").style.display = "none"; };
     $("closeRubricBtn").onclick = () => { $("rubricModal").style.display = "none"; };
     $("messageModalCloseBtn").onclick = () => { $("messageModal").style.display = "none"; };

@@ -3,7 +3,12 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Bộ 24 Đề Ôn Tập HK1 Toán 12</title>
+  <title>Luyện Đề Toán 12 HK1 — Hệ thống Thi thử Trực tuyến</title>
+
+  <!-- Font tiếng Việt hiện đại -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
 
   <!-- KaTeX hiển thị công thức Toán học chuẩn SGK -->
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
@@ -26,8 +31,9 @@
   <!-- 1. MÀN HÌNH ĐĂNG NHẬP -->
   <main class="welcome-wrapper" id="welcomeScreen">
     <div class="login-card">
+      <div class="brand-pill">📐 HỆ THỐNG LUYỆN ĐỀ TOÁN 12</div>
       <h1 class="login-title" id="appTitleHeading">ÔN TẬP HK I • TOÁN 12</h1>
-      <div class="login-sub" id="appSubtitleHeading">Cấu trúc chuẩn 90 phút • 24 Mã đề độc lập • Tự chấm &amp; Lời giải chi tiết</div>
+      <div class="login-sub" id="appSubtitleHeading">Cấu trúc chuẩn 90 phút • 24 Mã đề + Đề Sở GD&amp;ĐT Hà Nội • Tự chấm &amp; Lời giải chi tiết</div>
 
       <!-- Khôi phục bài đang làm dở -->
       <div class="draft-banner" id="resumeDraftBox">
@@ -63,13 +69,13 @@
 
       <div id="customAlert" class="alert-box"></div>
 
-      <button type="button" id="startBtn" class="start-cta-btn">🚀 VÀO THI</button>
+      <button type="button" id="startBtn" class="start-cta-btn">🚀 BẮT ĐẦU LÀM BÀI</button>
 
       <div class="login-hints">
-        <div><span class="hint-icon">🎲</span><span>24 mã đề<br>101 – 124</span></div>
+        <div><span class="hint-icon">⭐</span><span>Đề Sở HN<br>+ 24 mã đề</span></div>
         <div><span class="hint-icon">⏱️</span><span>Thời gian<br>90 phút</span></div>
         <div><span class="hint-icon">💾</span><span>Tự lưu nháp<br>chống mất bài</span></div>
-        <div><span class="hint-icon">📊</span><span>Tự chấm &amp;<br>Xuất Excel</span></div>
+        <div><span class="hint-icon">📊</span><span>Chấm điểm &amp;<br>Xuất Excel</span></div>
       </div>
     </div>
   </main>
@@ -77,7 +83,7 @@
   <!-- 2. THANH ĐIỀU KHIỂN TRONG BÀI THI -->
   <header class="top-control-bar" id="topControlBar">
     <div class="top-left-info">
-      <div class="top-exam-title">ÔN TẬP CUỐI HK I - TOÁN 12</div>
+      <div class="top-exam-title">LUYỆN ĐỀ HK I • TOÁN 12</div>
       <div class="top-student-meta" id="studentDisplay"></div>
     </div>
 
@@ -87,7 +93,7 @@
       <span class="pill-badge anticheat-pill" id="antiCheatBadge" title="Số lần rời khỏi tab làm bài">⚠️ Rời tab: 0</span>
 
       <button type="button" class="btn btn-primary" id="submitBtn">✔ Nộp bài</button>
-      <button type="button" class="btn btn-blue" id="viewAnsBtn" style="display:none;">👁️ Xem lời giải</button>
+      <button type="button" class="btn btn-blue" id="viewAnsBtn" style="display:none;">👁️ Ẩn lời giải</button>
       <button type="button" class="btn btn-amber" id="newExamBtn" style="display:none;">🔄 Đề mới</button>
 
       <button type="button" class="btn btn-purple admin-only-btn" id="rubricBtn">📊 Rubric</button>
@@ -101,25 +107,62 @@
     </div>
   </header>
 
-  <!-- 3. KHÔNG GIAN LÀM BÀI CHÍNH -->
+  <!-- 3. KHÔNG GIAN LÀM BÀI CHÍNH (2 CỘT TRÊN DESKTOP) -->
   <section class="exam-workspace" id="examWorkspace">
     <div class="result-banner" id="resultBanner"></div>
 
-    <nav class="part-tabs" id="partTabs">
-      <button type="button" class="part-tab active" data-part="1">Phần I (1–12)</button>
-      <button type="button" class="part-tab" data-part="2">Phần II (1–2)</button>
-      <button type="button" class="part-tab" data-part="3">Phần III (1–4)</button>
-      <button type="button" class="part-tab" data-part="4">Phần IV (Tự luận)</button>
-    </nav>
+    <!-- Thanh tiến độ làm bài -->
+    <div class="progress-bar-wrap" id="progressBarWrap">
+      <div class="progress-meta">
+        <span id="progressText">Tiến độ: 0 / 21 câu</span>
+        <span id="progressPercent">0%</span>
+      </div>
+      <div class="progress-track">
+        <div class="progress-fill" id="progressFill" style="width:0%"></div>
+      </div>
+    </div>
 
-    <article class="question-stage" id="questionStage">
-      <div class="q-header-meta" id="qHeaderMeta"></div>
-      <div class="q-stem" id="qStem"></div>
-      <div id="qFigureWrap"></div>
-      <div id="qAnswerArea"></div>
-      <div id="qSolutionWrap"></div>
-      <div class="q-footer-dots" id="qFooterDots"></div>
-    </article>
+    <div class="workspace-grid">
+      <!-- CỘT CHÍNH: TABS + CÂU HỎI -->
+      <div class="workspace-main">
+        <nav class="part-tabs" id="partTabs">
+          <button type="button" class="part-tab active" data-part="1">Phần I (1–12)</button>
+          <button type="button" class="part-tab" data-part="2">Phần II (1–2)</button>
+          <button type="button" class="part-tab" data-part="3">Phần III (1–4)</button>
+          <button type="button" class="part-tab" data-part="4">Phần IV (Tự luận)</button>
+        </nav>
+
+        <article class="question-stage" id="questionStage">
+          <div class="q-header-row">
+            <div class="q-header-meta" id="qHeaderMeta"></div>
+            <button type="button" class="flag-btn" id="flagBtn" title="Đánh dấu câu cần xem lại (Phím F)">🚩 Xem lại</button>
+          </div>
+          <div class="q-stem" id="qStem"></div>
+          <div id="qFigureWrap"></div>
+          <div id="qAnswerArea"></div>
+          <div id="qSolutionWrap"></div>
+        </article>
+      </div>
+
+      <!-- CỘT PHẢI: PHIẾU TRẢ LỜI / BẢN ĐỒ CÂU HỎI -->
+      <aside class="exam-sidebar">
+        <div class="sidebar-card">
+          <div class="sidebar-title">
+            <span>📋 Phiếu trả lời</span>
+            <button type="button" class="btn-chip" id="wrongFilterBtn" style="display:none;">Chỉ câu sai</button>
+          </div>
+          <div class="q-footer-dots" id="qFooterDots"></div>
+          <div class="sidebar-legend">
+            <span><i class="leg-dot answered"></i>Đã làm</span>
+            <span><i class="leg-dot flagged"></i>Xem lại</span>
+            <span><i class="leg-dot current"></i>Đang xem</span>
+          </div>
+          <div class="shortcut-hint">
+            ⌨️ Phím tắt: <b>← / →</b> chuyển câu • <b>A–D</b> chọn đáp án • <b>F</b> đánh dấu
+          </div>
+        </div>
+      </aside>
+    </div>
   </section>
 
   <!-- 4. THANH ĐIỀU HƯỚNG DƯỚI CÙNG -->
@@ -136,7 +179,7 @@
       <div class="modal-header">
         <h3 class="modal-title" id="messageModalTitle">Thông báo</h3>
       </div>
-      <div id="messageModalText" style="line-height:1.55;font-size:14.5px;"></div>
+      <div id="messageModalText" style="line-height:1.6;font-size:14.5px;white-space:pre-line;"></div>
       <div id="messageModalInputWrap" style="display:none;margin-top:12px;">
         <input type="password" id="messageModalInput" placeholder="Nhập mật mã..."
           style="width:100%;padding:10px 12px;border-radius:10px;border:1.5px solid var(--border-strong);background:var(--surface-2);color:var(--text);font-size:15px;" />
@@ -161,6 +204,22 @@
           <button type="button" class="btn" id="closeLbBtn">Đóng</button>
         </div>
       </div>
+
+      <!-- KPI Cards -->
+      <div class="kpi-grid" id="lbKpiGrid">
+        <div class="kpi-card"><span class="kpi-label">Tổng lượt thi</span><b class="kpi-val" id="kpiTotal">0</b></div>
+        <div class="kpi-card"><span class="kpi-label">Điểm trung bình</span><b class="kpi-val" id="kpiAvg">0.00</b></div>
+        <div class="kpi-card"><span class="kpi-label">Điểm cao nhất</span><b class="kpi-val" id="kpiMax">0.00</b></div>
+      </div>
+
+      <!-- Bộ lọc tìm kiếm -->
+      <div class="filter-bar">
+        <input type="text" id="lbSearchInput" placeholder="🔍 Tìm theo tên hoặc lớp..." />
+        <select id="lbExamFilter">
+          <option value="">Tất cả mã đề</option>
+        </select>
+      </div>
+
       <div class="data-table-wrap">
         <table class="data-table">
           <thead>
