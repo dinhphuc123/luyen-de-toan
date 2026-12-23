@@ -66,18 +66,14 @@
         </div>
       </div>
 
-      <!-- Chọn đề thi chuyên nghiệp cho điện thoại -->
+      <!-- Chọn đề thi gọn gàng: mỗi bộ đề chỉ hiện 1 thẻ, hệ thống tự phát 1 mã ngẫu nhiên chống trùng -->
       <div class="form-field">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
           <label style="margin:0;">📄 Chọn đề thi</label>
-          <span id="selectedExamLabel" style="font-size:12px;font-weight:700;color:var(--accent-bright);">Ngẫu nhiên (1/24 đề)</span>
+          <span id="selectedExamLabel" style="font-size:12px;font-weight:700;color:var(--accent-bright);">Chưa chọn</span>
         </div>
         <input type="hidden" id="examSelect" value="random" />
         <div class="exam-cards-list" id="examCardsList"></div>
-        <button type="button" class="open-24-btn" id="openExamPickerSheetBtn">
-          <span>📂 Chọn đích danh từ 24 mã đề (101 – 124)</span>
-          <span>›</span>
-        </button>
       </div>
 
       <label class="toggle-option" for="antiCheatToggle" style="display:none;">

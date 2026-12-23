@@ -74,22 +74,13 @@
     document.querySelectorAll(".exam-chip").forEach((c) => c.classList.toggle("active", c.dataset.val === val));
   }
 
-  // Phát đề ngẫu nhiên công bằng 2 lớp:
-  // 1) Loại các mã đề chính học sinh này đã làm (chỉ xoay vòng khi đã làm hết)
-  // 2) Trong các mã đề còn lại, ưu tiên mã đề ít người trong cùng Lớp làm nhất (ưu tiên 0 lượt)
-  function pickFairRandomExam(grade, studentName, studentClass) {
+  // Phát 1 mã đề ngẫu nhiên công bằng từ danh sách pool (2 lớp: chống lặp cá nhân + ưu tiên ít người trong lớp làm nhất)
+  function pickFairFromPool(pool, studentName, studentClass) {
+    if (!pool.length) return null;
     const records = window.AppStorage?.getRecords?.() || [];
     const norm = (s) => String(s || "").trim().toLowerCase();
     const sName = norm(studentName);
     const sClass = norm(studentClass);
-
-    const pool = grade === "12"
-      ? Array.from({ length: window.ExamGenerator?.TOTAL_EXAMS || 24 }, (_, i) => ({ key: i, code: String(101 + i) }))
-      : Object.values(window.CUSTOM_EXAMS || {})
-          .filter((ex) => String(ex.grade || "12") === grade)
-          .map((ex) => ({ key: ex.code, code: String(ex.code) }));
-
-    if (!pool.length) return null;
 
     const myDone = new Set(
       records.filter((r) => norm(r.name) === sName && norm(r.className) === sClass).map((r) => String(r.examCode))
@@ -103,116 +94,85 @@
       });
 
     let candidates = pool.filter((p) => !myDone.has(p.code));
-    if (!candidates.length) candidates = pool; // Học sinh đã làm hết toàn bộ kho đề -> xoay vòng
+    if (!candidates.length) candidates = pool;
 
     const minUse = Math.min(...candidates.map((p) => classCounts[p.code] || 0));
     const leastUsed = candidates.filter((p) => (classCounts[p.code] || 0) === minUse);
     return leastUsed[Math.floor(Math.random() * leastUsed.length)].key;
   }
 
-  function syncStrictModePickerUI() {
-    const open24Btn = $("openExamPickerSheetBtn");
-    const grade = $("gradeSelect")?.value || "12";
-    const strict = Boolean($("antiCheatToggle")?.checked);
-    if (open24Btn) {
-      open24Btn.style.display = (grade === "12" && !strict) ? "flex" : "none";
-    }
-  }
-
-  function closeExamPickerSheet() {
-    $("examPickerSheet")?.classList.remove("open");
-    $("examPickerBackdrop")?.classList.remove("open");
-  }
-
   function populateExamSelector() {
     const listEl = $("examCardsList");
-    const gridEl = $("examSheetGrid");
-    const open24Btn = $("openExamPickerSheetBtn");
     if (!listEl) return;
 
     const grade = $("gradeSelect")?.value || "12";
     const bestScores = getBestScoreByCode();
-    const customList = window.CUSTOM_EXAMS
-      ? Object.values(window.CUSTOM_EXAMS).filter((ex) => String(ex.grade || "12") === grade)
-      : [];
-
     listEl.innerHTML = "";
     const cards = [];
 
+    // 1. Khối 12: 1 thẻ duy nhất cho bộ 24 đề HK1 + 1 thẻ cho Đề Sở HN 1218
     if (grade === "12") {
       cards.push({
-        val: "random",
-        title: "🎲 Thi thử ngẫu nhiên (1/24 đề Toán 12)",
-        meta: "21 câu • 7,0đ TN + 3,0đ Tự luận • 90 phút",
-        shortLabel: "Ngẫu nhiên (Khối 12)",
+        val: "builtin_12",
+        title: "📘 Đề Ôn Tập Cuối HK I — Toán 12",
+        meta: "21 câu • Hệ thống tự phát 1 mã đề ngẫu nhiên • 90 phút",
+        shortLabel: "Đề HK1 Toán 12",
         doneScore: null
       });
-    } else if (customList.length >= 2) {
-      cards.push({
-        val: "random",
-        title: `🎲 Thi thử ngẫu nhiên (1/${customList.length} đề Khối ${grade})`,
-        meta: `Chọn ngẫu nhiên đề thuộc Khối ${grade} • 90 phút`,
-        shortLabel: `Ngẫu nhiên (Khối ${grade})`,
-        doneScore: null
-      });
+      if (window.CUSTOM_EXAMS?.["1218"]) {
+        const ex = window.CUSTOM_EXAMS["1218"];
+        cards.push({
+          val: "exam:1218",
+          title: ex.label || "⭐ Đề Sở GD&ĐT Hà Nội (Mã 1218)",
+          meta: `${ex.items?.length || 22} câu • Thang 10,0đ • 90 phút`,
+          shortLabel: "Đề Sở HN (1218)",
+          doneScore: bestScores["1218"]
+        });
+      }
     }
 
-    customList.forEach((ex) => {
-      const qCount = ex.items?.length || 0;
-      const scaleTxt = ex.maxScore === 10 ? "Thang 10,0đ" : "7,0đ TN + 3,0đ TL";
+    // 2. Mỗi bộ đề Admin tải lên (dù có 24 mã bên trong) CHỈ HIỆN 1 THẺ DUY NHẤT
+    const bundles = (window.AppStorage?.getCustomBundles?.() || []).filter(
+      (b) => String(b.grade || "12") === grade && Array.isArray(b.exams) && b.exams.length
+    );
+    bundles.forEach((b) => {
+      const firstEx = b.exams[0];
+      const qCount = firstEx?.items?.length || 0;
+      const cleanTitle = String(b.title || "Bộ đề").replace(/\s*\(\d+\s*mã đề\)\s*$/i, "");
+      const bundleScores = b.exams.map((ex) => bestScores[String(ex.code)]).filter((s) => s !== undefined);
+      const best = bundleScores.length ? Math.max(...bundleScores) : null;
       cards.push({
-        val: String(ex.code),
-        title: ex.label || `Mã đề ${ex.code}`,
-        meta: `${qCount} câu • ${scaleTxt} • 90 phút`,
-        shortLabel: `Mã đề ${ex.code}`,
-        doneScore: bestScores[String(ex.code)]
+        val: `bundle:${b.bundleId}`,
+        title: `📘 ${cleanTitle}`,
+        meta: `${qCount} câu • Thang 10,0đ • Hệ thống tự phát đề ngẫu nhiên • 90 phút`,
+        shortLabel: cleanTitle,
+        doneScore: best
       });
     });
 
     if (!cards.length) {
-      listEl.innerHTML = `<div style="padding:12px;border-radius:11px;background:var(--surface-2);color:var(--text-muted);font-size:13px;text-align:center;">Chưa có đề Khối ${grade}. Admin vào ⚙️ → Kho đề để nhập file Word (.docx).</div>`;
+      listEl.innerHTML = `<div style="padding:12px;border-radius:11px;background:var(--surface-2);color:var(--text-muted);font-size:13px;text-align:center;">Chưa có đề Khối ${grade}.</div>`;
       if ($("examSelect")) $("examSelect").value = "";
       if ($("selectedExamLabel")) $("selectedExamLabel").textContent = "Chưa có đề";
-    } else {
-      cards.forEach((c, idx) => {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "exam-card" + (idx === 0 ? " active" : "");
-        btn.dataset.val = c.val;
-        btn.innerHTML = `
-          <div>
-            <div class="exam-card-title">${escapeHtml(c.title)}</div>
-            <div class="exam-card-meta">${escapeHtml(c.meta)}</div>
-          </div>
-          ${c.doneScore !== undefined && c.doneScore !== null ? `<span class="exam-done-tag">✅ ${c.doneScore.toFixed(2)}đ</span>` : ""}
-        `;
-        btn.onclick = () => selectExamValue(c.val, c.shortLabel);
-        listEl.appendChild(btn);
-      });
-      selectExamValue(cards[0].val, cards[0].shortLabel);
+      return;
     }
 
-    // Lưới 24 mã đề (101 - 124) trong Bottom Sheet cho Khối 12 (ẩn khi bật Chế độ thi nghiêm túc)
-    if (open24Btn && gridEl) {
-      syncStrictModePickerUI();
-      gridEl.innerHTML = "";
-      if (grade === "12") {
-        for (let i = 0; i < (window.ExamGenerator?.TOTAL_EXAMS || 24); i++) {
-          const code = String(101 + i);
-          const chip = document.createElement("button");
-          chip.type = "button";
-          chip.className = "exam-chip";
-          chip.dataset.val = String(i);
-          const sc = bestScores[code];
-          chip.innerHTML = `<span>Đề ${code}</span>${sc !== undefined ? `<small>✅ ${sc.toFixed(1)}đ</small>` : ""}`;
-          chip.onclick = () => {
-            selectExamValue(String(i), `Mã đề ${code}`);
-            closeExamPickerSheet();
-          };
-          gridEl.appendChild(chip);
-        }
-      }
-    }
+    cards.forEach((c, idx) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "exam-card" + (idx === 0 ? " active" : "");
+      btn.dataset.val = c.val;
+      btn.innerHTML = `
+        <div>
+          <div class="exam-card-title">${escapeHtml(c.title)}</div>
+          <div class="exam-card-meta">${escapeHtml(c.meta)}</div>
+        </div>
+        ${c.doneScore !== undefined && c.doneScore !== null ? `<span class="exam-done-tag">✅ ${c.doneScore.toFixed(2)}đ</span>` : ""}
+      `;
+      btn.onclick = () => selectExamValue(c.val, c.shortLabel);
+      listEl.appendChild(btn);
+    });
+    selectExamValue(cards[0].val, cards[0].shortLabel);
   }
 
   function registerCustomBundles(bundles) {
@@ -410,16 +370,24 @@
       alertBox.style.display = "block";
       return;
     }
-    let examIndex;
-    if (selVal === "random") {
-      examIndex = pickFairRandomExam(grade, name, className);
-      if (examIndex === null || examIndex === undefined) {
-        alertBox.textContent = `❌ Khối ${grade} chưa có đề thi khả dụng!`;
-        alertBox.style.display = "block";
-        return;
-      }
+    let examIndex = null;
+    if (selVal === "builtin_12" || selVal === "random") {
+      const pool = Array.from({ length: window.ExamGenerator?.TOTAL_EXAMS || 24 }, (_, i) => ({ key: i, code: String(101 + i) }));
+      examIndex = pickFairFromPool(pool, name, className);
+    } else if (selVal.startsWith("bundle:")) {
+      const bId = selVal.slice(7);
+      const bundle = (window.AppStorage?.getCustomBundles?.() || []).find((b) => b.bundleId === bId);
+      const pool = (bundle?.exams || []).map((ex) => ({ key: String(ex.code), code: String(ex.code) }));
+      examIndex = pickFairFromPool(pool, name, className);
+    } else if (selVal.startsWith("exam:")) {
+      examIndex = selVal.slice(5);
     } else {
       examIndex = (window.CUSTOM_EXAMS && window.CUSTOM_EXAMS[selVal]) ? selVal : Number(selVal);
+    }
+    if (examIndex === null || examIndex === undefined) {
+      alertBox.textContent = `❌ Khối ${grade} chưa có đề thi khả dụng!`;
+      alertBox.style.display = "block";
+      return;
     }
 
     launchExam({
@@ -1427,13 +1395,6 @@
     document.querySelectorAll(".grade-pill").forEach((pill) => {
       pill.onclick = () => applyGradeUI(pill.dataset.grade);
     });
-    $("openExamPickerSheetBtn")?.addEventListener("click", () => {
-      $("examPickerSheet")?.classList.add("open");
-      $("examPickerBackdrop")?.classList.add("open");
-    });
-    $("closeExamPickerSheetBtn")?.addEventListener("click", closeExamPickerSheet);
-    $("examPickerBackdrop")?.addEventListener("click", closeExamPickerSheet);
-    $("antiCheatToggle")?.addEventListener("change", syncStrictModePickerUI);
     $("welcomeAdminBtn").onclick = openAdminFlow;
     $("examAdminBtn").onclick = openAdminFlow;
     $("startBtn").onclick = startNewExam;
