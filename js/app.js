@@ -1207,6 +1207,117 @@
     return doc.body.innerHTML;
   }
 
+  // Chuyển đổi toàn bộ Word Equation (OMML <m:oMath>) trong file .docx sang LaTeX ($...$)
+  // trước khi đưa qua mammoth.js để không bị mất công thức toán học!
+  function ommlNodeToLatex(node) {
+    if (!node) return "";
+    if (node.nodeType === 3) return node.nodeValue || "";
+    const tag = (node.localName || node.nodeName || "").toLowerCase();
+    const kids = () => Array.from(node.childNodes).map(ommlNodeToLatex).join("");
+    const findChild = (name) => Array.from(node.childNodes).find((c) => (c.localName || "").toLowerCase() === name);
+
+    const symMap = {
+      "≤": "\\le ", "≥": "\\ge ", "≠": "\\ne ", "±": "\\pm ", "∓": "\\mp ",
+      "×": "\\times ", "·": "\\cdot ", "⋅": "\\cdot ", "÷": "\\div ",
+      "→": "\\to ", "⇒": "\\Rightarrow ", "⇔": "\\Leftrightarrow ", "∞": "\\infty ",
+      "°": "^\\circ", "π": "\\pi ", "α": "\\alpha ", "β": "\\beta ", "γ": "\\gamma ",
+      "Δ": "\\Delta ", "∈": "\\in ", "∉": "\\notin ", "⊂": "\\subset ", "∪": "\\cup ", "∩": "\\cap ",
+      "∅": "\\emptyset ", "∀": "\\forall ", "∃": "\\exists ", "⊥": "\\perp ", "∥": "\\parallel ",
+      "ℝ": "\\mathbb{R}", "ℕ": "\\mathbb{N}", "ℤ": "\\mathbb{Z}", "ℚ": "\\mathbb{Q}", "≈": "\\approx "
+    };
+
+    if (tag === "t") {
+      return (node.textContent || "").replace(/[≤≥≠±∓×·⋅÷→⇒⇔∞°παβγΔ∈∉⊂∪∩∅∀∃⊥∥ℝℕℤℚ≈]/g, (ch) => symMap[ch] || ch);
+    }
+    if (tag === "f") {
+      return `\\dfrac{${ommlNodeToLatex(findChild("num"))}}{${ommlNodeToLatex(findChild("den"))}}`;
+    }
+    if (tag === "ssup") {
+      return `{${ommlNodeToLatex(findChild("e"))}}^{${ommlNodeToLatex(findChild("sup"))}}`;
+    }
+    if (tag === "ssub") {
+      return `{${ommlNodeToLatex(findChild("e"))}}_{${ommlNodeToLatex(findChild("sub"))}}`;
+    }
+    if (tag === "ssubsup") {
+      return `{${ommlNodeToLatex(findChild("e"))}}_{${ommlNodeToLatex(findChild("sub"))}}^{${ommlNodeToLatex(findChild("sup"))}}`;
+    }
+    if (tag === "rad") {
+      const deg = ommlNodeToLatex(findChild("deg")).trim();
+      const base = ommlNodeToLatex(findChild("e"));
+      return deg ? `\\sqrt[${deg}]{${base}}` : `\\sqrt{${base}}`;
+    }
+    if (tag === "acc") {
+      const chrEl = node.getElementsByTagNameNS("*", "chr")[0];
+      const chr = chrEl?.getAttribute("m:val") || chrEl?.getAttribute("val") || "";
+      const base = ommlNodeToLatex(findChild("e")).trim();
+      if (chr === "\u20D7" || chr === "→" || chr === "\u2192") {
+        return base.length > 1 ? `\\overrightarrow{${base}}` : `\\vec{${base}}`;
+      }
+      if (chr === "\u0304" || chr === "¯") return `\\overline{${base}}`;
+      if (chr === "\u0302" || chr === "^") return `\\widehat{${base}}`;
+      return `\\overrightarrow{${base}}`;
+    }
+    if (tag === "d") {
+      const dPr = findChild("dpr");
+      const begEl = dPr?.getElementsByTagNameNS("*", "begChr")[0];
+      const endEl = dPr?.getElementsByTagNameNS("*", "endChr")[0];
+      const beg = begEl ? (begEl.getAttribute("m:val") ?? begEl.getAttribute("val") ?? "(") : "(";
+      const end = endEl ? (endEl.getAttribute("m:val") ?? endEl.getAttribute("val") ?? ")") : ")";
+      const eNodes = Array.from(node.childNodes).filter((c) => (c.localName || "").toLowerCase() === "e");
+      const inner = eNodes.map(ommlNodeToLatex).join(", ");
+      // Hệ phương trình / bất phương trình (dấu { mở, không đóng)
+      if (beg === "{" && (!end || end === "")) {
+        return `\\begin{cases} ${inner} \\end{cases}`;
+      }
+      const escD = (ch) => (ch === "{" ? "\\{" : ch === "}" ? "\\}" : ch === "" ? "." : ch);
+      return `\\left${escD(beg)}${inner}\\right${escD(end)}`;
+    }
+    if (tag === "eqarr") {
+      const rows = Array.from(node.childNodes).filter((c) => (c.localName || "").toLowerCase() === "e").map(ommlNodeToLatex);
+      return rows.join(" \\\\ ");
+    }
+    if (tag === "rpr" || tag === "fpr" || tag === "dpr" || tag === "accpr" || tag === "radpr" || tag === "ctrlpr") {
+      return "";
+    }
+    return kids();
+  }
+
+  async function preprocessDocxOmmlToLatex(arrayBuffer) {
+    try {
+      await loadScriptOnce("https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js", () => Boolean(window.JSZip));
+      const zip = await window.JSZip.loadAsync(arrayBuffer);
+      const docXmlFile = zip.file("word/document.xml");
+      if (!docXmlFile) return arrayBuffer;
+
+      const xmlStr = await docXmlFile.async("string");
+      const xmlDoc = new DOMParser().parseFromString(xmlStr, "application/xml");
+      const W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+      const mathNodes = Array.from(xmlDoc.getElementsByTagNameNS("*", "oMath"));
+      if (!mathNodes.length) return arrayBuffer;
+
+      mathNodes.forEach((mNode) => {
+        const latex = ommlNodeToLatex(mNode).replace(/\s+/g, " ").trim();
+        const wr = xmlDoc.createElementNS(W_NS, "w:r");
+        const wt = xmlDoc.createElementNS(W_NS, "w:t");
+        wt.setAttribute("xml:space", "preserve");
+        wt.textContent = latex ? `$${latex}$` : "";
+        wr.appendChild(wt);
+        const parent = mNode.parentNode;
+        if (parent && (parent.localName || "").toLowerCase() === "omathpara" && parent.parentNode) {
+          parent.parentNode.replaceChild(wr, parent);
+        } else if (parent) {
+          parent.replaceChild(wr, mNode);
+        }
+      });
+
+      zip.file("word/document.xml", new XMLSerializer().serializeToString(xmlDoc));
+      return await zip.generateAsync({ type: "arraybuffer" });
+    } catch (e) {
+      console.warn("Bỏ qua bước chuyển OMML->LaTeX:", e);
+      return arrayBuffer;
+    }
+  }
+
   async function handleImportFileChange(e) {
     const file = e.target.files?.[0];
     const status = $("importPreviewStatus");
@@ -1240,7 +1351,9 @@
 
       if (ext === "docx") {
         await loadScriptOnce("https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js", () => Boolean(window.mammoth));
-        const res = await window.mammoth.convertToHtml({ arrayBuffer: await file.arrayBuffer() });
+        const rawBuf = await file.arrayBuffer();
+        const mathBuf = await preprocessDocxOmmlToLatex(rawBuf);
+        const res = await window.mammoth.convertToHtml({ arrayBuffer: mathBuf });
         const compressedHtml = await compressDocxHtmlImages(res.value || "");
         const parsed = parseOlmDocxHtml(compressedHtml);
         if (!parsed.items.length) throw new Error("Không tìm thấy cấu trúc 'Câu 1.' trong file Word (.docx).");
