@@ -96,6 +96,7 @@
       <button type="button" class="btn btn-blue" id="viewAnsBtn" style="display:none;">👁️ Ẩn lời giải</button>
       <button type="button" class="btn btn-amber" id="newExamBtn" style="display:none;">🔄 Đề mới</button>
 
+      <button type="button" class="btn btn-amber admin-only-btn" id="examMgrBtn">📚 Kho đề</button>
       <button type="button" class="btn btn-purple admin-only-btn" id="rubricBtn">📊 Rubric</button>
       <button type="button" class="btn btn-blue admin-only-btn" id="lbBtn">🏆 Thống kê</button>
 
@@ -207,6 +208,7 @@
           <div id="lbStorageBadge" style="font-size:12.5px;color:var(--text-muted);margin-top:3px;">💾 Lưu trữ cục bộ</div>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-amber" id="openExamMgrFromLbBtn">📚 Nhập / Quản lý đề</button>
           <button type="button" class="btn btn-primary" id="exportExcelBtn">📥 Xuất Excel (.xlsx)</button>
           <button type="button" class="btn" id="closeLbBtn">Đóng</button>
         </div>
@@ -268,6 +270,52 @@
             </tr>
           </thead>
           <tbody id="rubricBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Quản lý & Nhập Đề (PDF / DOCX / JSON 24 đề từ Python) -->
+  <div class="modal" id="examManagerModal">
+    <div class="modal-card wide">
+      <div class="modal-header">
+        <div>
+          <h3 class="modal-title">📚 Kho đề &amp; Nhập đề mới (PDF / DOCX / JSON 24 đề)</h3>
+          <div style="font-size:12.5px;color:var(--text-muted);margin-top:3px;">
+            Nhập trực tiếp file <b>.docx / .pdf</b> hoặc nạp file <b>.json</b> (24 mã đề số đẹp xuất từ <code>python scripts/exam_factory.py</code>)
+          </div>
+        </div>
+        <button type="button" class="btn" id="closeExamMgrBtn">Đóng</button>
+      </div>
+
+      <div style="background:var(--surface-2);border:1.5px dashed var(--border-strong);border-radius:14px;padding:16px;margin-bottom:16px;">
+        <div class="form-row-2" style="margin-bottom:10px;">
+          <div class="form-field" style="margin-bottom:0;">
+            <label for="importBundleTitle">Tên bộ đề</label>
+            <input type="text" id="importBundleTitle" placeholder="VD: Đề thi thử Sở HN 2026" />
+          </div>
+          <div class="form-field" style="margin-bottom:0;">
+            <label for="importExamFile">Chọn file (.pdf, .docx, .json)</label>
+            <input type="file" id="importExamFile" accept=".pdf,.docx,.json"
+              style="width:100%;padding:8px;background:var(--surface);border:1px solid var(--border);border-radius:10px;color:var(--text);" />
+          </div>
+        </div>
+        <div id="importPreviewStatus" style="font-size:13px;color:var(--text-muted);margin:8px 0;"></div>
+        <button type="button" class="btn btn-primary" id="saveImportedBundleBtn" disabled>💾 Lưu bộ đề vào hệ thống</button>
+      </div>
+
+      <h4 style="margin:0 0 10px;font-size:14.5px;">Các bộ đề đã nhập thêm</h4>
+      <div class="data-table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Tên bộ đề</th>
+              <th>Số mã đề</th>
+              <th>Thang điểm</th>
+              <th>Thao tác</th>
+            </tr>
+          </thead>
+          <tbody id="customBundlesBody"></tbody>
         </table>
       </div>
     </div>

@@ -5,6 +5,8 @@
 (function () {
   const RESULTS_KEY = "toan12_hk1_results_v2";
   const DRAFT_KEY = "toan12_hk1_draft_v2";
+  const BUNDLES_KEY = "toan12_custom_bundles_v2";
+  let bundlesCache = [];
 
   const cfg = () => window.APP_CONFIG || { storageMode: "local" };
 
@@ -226,6 +228,77 @@
     try { localStorage.removeItem(DRAFT_KEY); } catch {}
   }
 
+  function readLocalBundles() {
+    try {
+      const raw = localStorage.getItem(BUNDLES_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch { return []; }
+  }
+
+  function writeLocalBundles(list) {
+    try { localStorage.setItem(BUNDLES_KEY, JSON.stringify(list)); } catch {}
+  }
+
+  async function loadCustomBundles() {
+    const mode = cfg().storageMode || "local";
+    if (mode === "firebase" && fbState.ready) {
+      try {
+        const { collection } = await import("https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js");
+        const snap = await fbState.getDocs(collection(fbState.db, "toan12_custom_exams"));
+        const items = [];
+        snap.forEach(d => items.push({ ...d.data(), docId: d.id }));
+        bundlesCache = items;
+        writeLocalBundles(items);
+        return items;
+      } catch (e) {
+        console.warn("Không đọc được kho đề từ Firebase, dùng cục bộ:", e);
+      }
+    }
+    bundlesCache = readLocalBundles();
+    return bundlesCache;
+  }
+
+  async function saveCustomBundle(bundle) {
+    const clean = {
+      bundleId: bundle.bundleId || ("bundle_" + Date.now()),
+      title: String(bundle.title || "Bộ đề mới"),
+      count: Number(bundle.exams?.length || 1),
+      maxScore: Number(bundle.maxScore || 10),
+      exams: bundle.exams || [],
+      createdAt: Date.now()
+    };
+    const mode = cfg().storageMode || "local";
+    if (mode === "firebase" && fbState.ready) {
+      try {
+        const { collection } = await import("https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js");
+        const docRef = await fbState.addDoc(collection(fbState.db, "toan12_custom_exams"), clean);
+        clean.docId = docRef.id;
+      } catch (e) {
+        console.warn("Lỗi lưu kho đề lên Firebase (vẫn lưu cục bộ):", e);
+      }
+    }
+    bundlesCache = [clean, ...bundlesCache.filter(b => b.bundleId !== clean.bundleId)];
+    writeLocalBundles(bundlesCache);
+    return clean;
+  }
+
+  async function deleteCustomBundle(bundleId) {
+    const target = bundlesCache.find(b => b.bundleId === bundleId);
+    const mode = cfg().storageMode || "local";
+    if (mode === "firebase" && fbState.ready && target?.docId) {
+      try {
+        await fbState.deleteDoc(fbState.doc(fbState.db, "toan12_custom_exams", target.docId));
+      } catch (e) { console.warn("Lỗi xóa kho đề trên Firebase:", e); }
+    }
+    bundlesCache = bundlesCache.filter(b => b.bundleId !== bundleId);
+    writeLocalBundles(bundlesCache);
+  }
+
+  function getCustomBundles() {
+    return bundlesCache.slice();
+  }
+
   window.AppStorage = {
     initStorage,
     saveResult,
@@ -233,6 +306,10 @@
     getRecords,
     saveDraft,
     loadDraft,
-    clearDraft
+    clearDraft,
+    loadCustomBundles,
+    saveCustomBundle,
+    deleteCustomBundle,
+    getCustomBundles
   };
 })();

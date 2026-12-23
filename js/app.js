@@ -58,6 +58,7 @@
   function populateExamSelector() {
     const sel = $("examSelect");
     if (!sel) return;
+    sel.innerHTML = `<option value="random">🎲 Ngẫu nhiên (1/24 đề)</option>`;
     if (window.CUSTOM_EXAMS) {
       Object.values(window.CUSTOM_EXAMS).forEach((ex) => {
         const opt = document.createElement("option");
@@ -72,6 +73,18 @@
       opt.textContent = `Mã đề ${101 + i}`;
       sel.appendChild(opt);
     }
+  }
+
+  function registerCustomBundles(bundles) {
+    window.CUSTOM_EXAMS = window.CUSTOM_EXAMS || {};
+    (bundles || []).forEach((b) => {
+      (b.exams || []).forEach((ex) => {
+        if (ex && ex.code && Array.isArray(ex.items) && ex.items.length) {
+          window.CUSTOM_EXAMS[String(ex.code)] = ex;
+        }
+      });
+    });
+    populateExamSelector();
   }
 
   function updateStorageIndicator(state, label, tooltip) {
@@ -800,6 +813,143 @@
   }
 
   // =========================================================================
+  // 6B. QUẢN LÝ KHO ĐỀ & NHẬP FILE PDF / DOCX / JSON (ADMIN)
+  // =========================================================================
+  let pendingImportedBundle = null;
+
+  function loadScriptOnce(src, globalCheck) {
+    return new Promise((resolve, reject) => {
+      if (globalCheck()) return resolve();
+      const s = document.createElement("script");
+      s.src = src;
+      s.onload = () => resolve();
+      s.onerror = reject;
+      document.head.appendChild(s);
+    });
+  }
+
+  function parsePlainTextToItems(rawText) {
+    const text = String(rawText || "").replace(/\r\n/g, "\n");
+    const items = [];
+    const blocks = text.split(/(?=Câu\s+\d+\s*[\.\:])/g);
+    blocks.forEach((blk) => {
+      const m = blk.match(/^Câu\s+(\d+)\s*[\.\:]\s*([\s\S]+)/);
+      if (!m) return;
+      const qNum = Number(m[1]);
+      const body = m[2].trim();
+      const opts = body.split(/(?:\s|^)(?=[A-D]\.\s)/);
+      if (opts.length >= 5) {
+        items.push({
+          id: `p1_${qNum}`, part: 1, qNum, level: "Trắc nghiệm", topic: "Toán 12",
+          text: opts[0].trim(),
+          options: opts.slice(1, 5).map(o => o.replace(/^[A-D]\.\s*/, "").trim()),
+          answer: "A", solution: ""
+        });
+      } else {
+        items.push({
+          id: `p3_${qNum}`, part: 3, qNum, level: "Trả lời ngắn", topic: "Toán 12",
+          text: body, answer: "0", solution: ""
+        });
+      }
+    });
+    return items;
+  }
+
+  function renderCustomBundlesTable() {
+    const body = $("customBundlesBody");
+    const list = window.AppStorage.getCustomBundles();
+    if (!list.length) {
+      body.innerHTML = `<tr><td colspan="4" style="text-align:center;color:var(--text-muted);padding:14px;">Chưa có bộ đề nào được nhập thêm.</td></tr>`;
+      return;
+    }
+    body.innerHTML = list.map((b) => `
+      <tr>
+        <td><b>${escapeHtml(b.title)}</b></td>
+        <td>${b.count || b.exams?.length || 1} mã đề</td>
+        <td>${b.maxScore || 10} điểm</td>
+        <td><button type="button" class="btn btn-danger" style="padding:4px 9px;font-size:12px;" data-del-bundle="${escapeHtml(b.bundleId)}">Xóa</button></td>
+      </tr>
+    `).join("");
+    body.querySelectorAll("[data-del-bundle]").forEach((btn) => {
+      btn.onclick = async () => {
+        await window.AppStorage.deleteCustomBundle(btn.dataset.delBundle);
+        renderCustomBundlesTable();
+        populateExamSelector();
+      };
+    });
+  }
+
+  function openExamManager() {
+    pendingImportedBundle = null;
+    $("importExamFile").value = "";
+    $("importPreviewStatus").textContent = "";
+    $("saveImportedBundleBtn").disabled = true;
+    renderCustomBundlesTable();
+    $("examManagerModal").style.display = "flex";
+  }
+
+  async function handleImportFileChange(e) {
+    const file = e.target.files?.[0];
+    const status = $("importPreviewStatus");
+    const saveBtn = $("saveImportedBundleBtn");
+    pendingImportedBundle = null;
+    saveBtn.disabled = true;
+    if (!file) return;
+
+    const ext = file.name.split(".").pop().toLowerCase();
+    const defaultTitle = $("importBundleTitle").value.trim() || file.name.replace(/\.[^.]+$/, "");
+    status.textContent = "⏳ Đang đọc và phân tích file...";
+
+    try {
+      if (ext === "json") {
+        const data = JSON.parse(await file.text());
+        if (Array.isArray(data.exams) && data.exams.length) {
+          pendingImportedBundle = { ...data, title: $("importBundleTitle").value.trim() || data.title || defaultTitle };
+          status.textContent = `✅ Đã đọc gói JSON: ${pendingImportedBundle.exams.length} mã đề (${pendingImportedBundle.exams[0].items.length} câu/đề). Sẵn sàng lưu!`;
+          saveBtn.disabled = false;
+          return;
+        }
+        throw new Error("File JSON không đúng định dạng gói đề (cần trường exams[]).");
+      }
+
+      let rawText = "";
+      if (ext === "docx") {
+        await loadScriptOnce("https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js", () => Boolean(window.mammoth));
+        const res = await window.mammoth.extractRawText({ arrayBuffer: await file.arrayBuffer() });
+        rawText = res.value || "";
+      } else if (ext === "pdf") {
+        await loadScriptOnce("https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js", () => Boolean(window.pdfjsLib));
+        window.pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+        const pdf = await window.pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
+        const pages = [];
+        for (let p = 1; p <= pdf.numPages; p++) {
+          const page = await pdf.getPage(p);
+          const content = await page.getTextContent();
+          pages.push(content.items.map(it => it.str).join(" "));
+        }
+        rawText = pages.join("\n");
+      } else {
+        throw new Error("Chỉ hỗ trợ file .pdf, .docx hoặc .json.");
+      }
+
+      const items = parsePlainTextToItems(rawText);
+      if (!items.length) throw new Error("Không nhận diện được cấu trúc 'Câu 1.' trong file.");
+      const code = String(500 + Math.floor(Math.random() * 400));
+      pendingImportedBundle = {
+        bundleId: "bundle_" + Date.now(),
+        title: defaultTitle,
+        count: 1,
+        maxScore: 10,
+        exams: [{ code, label: `📄 ${defaultTitle} (Mã ${code})`, maxScore: 10, hasPart4: false, items }]
+      };
+      status.textContent = `✅ Đã bóc tách ${items.length} câu hỏi từ file .${ext.toUpperCase()} (Mã đề ${code}). Gợi ý: dùng scripts/exam_factory.py để sinh 24 mã đề thay số đẹp bằng SymPy!`;
+      saveBtn.disabled = false;
+    } catch (err) {
+      status.textContent = `❌ Lỗi: ${err.message || err}`;
+    }
+  }
+
+  // =========================================================================
   // 7. GẮN SỰ KIỆN
   // =========================================================================
   document.addEventListener("DOMContentLoaded", () => {
@@ -809,7 +959,10 @@
     applyTheme(localStorage.getItem(THEME_KEY) || "dark");
     populateExamSelector();
     checkDraftOnLoad();
-    window.AppStorage.initStorage(updateStorageIndicator);
+    window.AppStorage.initStorage(updateStorageIndicator).then(async () => {
+      const bundles = await window.AppStorage.loadCustomBundles();
+      registerCustomBundles(bundles);
+    });
 
     $("welcomeThemeBtn").onclick = toggleTheme;
     $("examThemeBtn").onclick = toggleTheme;
@@ -902,6 +1055,22 @@
 
     $("lbBtn").onclick = openLeaderboard;
     $("rubricBtn").onclick = openRubric;
+    $("examMgrBtn").onclick = openExamManager;
+    $("openExamMgrFromLbBtn").onclick = () => {
+      $("leaderboardModal").style.display = "none";
+      openExamManager();
+    };
+    $("closeExamMgrBtn").onclick = () => { $("examManagerModal").style.display = "none"; };
+    $("importExamFile").addEventListener("change", handleImportFileChange);
+    $("saveImportedBundleBtn").onclick = async () => {
+      if (!pendingImportedBundle) return;
+      const saved = await window.AppStorage.saveCustomBundle(pendingImportedBundle);
+      registerCustomBundles([saved]);
+      renderCustomBundlesTable();
+      $("importPreviewStatus").textContent = `🎉 Đã lưu thành công "${saved.title}" vào kho đề!`;
+      $("saveImportedBundleBtn").disabled = true;
+      pendingImportedBundle = null;
+    };
     $("exportExcelBtn").onclick = exportExcel;
     $("lbSearchInput").addEventListener("input", renderLeaderboardRows);
     $("lbExamFilter").addEventListener("change", renderLeaderboardRows);
