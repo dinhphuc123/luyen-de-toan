@@ -815,6 +815,8 @@
     document.querySelectorAll(".admin-only-btn").forEach((btn) => {
       btn.style.display = isAdmin ? "inline-flex" : "none";
     });
+    if ($("welcomeAdminBtn")) $("welcomeAdminBtn").style.display = isAdmin ? "inline-flex" : "none";
+    if ($("examAdminBtn")) $("examAdminBtn").style.display = isAdmin ? "inline-flex" : "none";
   }
 
   function openAdminFlow() {
@@ -1289,6 +1291,25 @@
 
     $("welcomeThemeBtn").onclick = toggleTheme;
     $("examThemeBtn").onclick = toggleTheme;
+
+    // Cổng vào kín cho Giáo viên: ?admin=1 | Chạm 5 lần vào tiêu đề | Ctrl+Shift+A
+    if (new URLSearchParams(window.location.search).get("admin") === "1") {
+      if ($("welcomeAdminBtn")) $("welcomeAdminBtn").style.display = "inline-flex";
+      setTimeout(openAdminFlow, 250);
+    }
+    let titleTaps = 0, tapResetTimer = null;
+    $("appTitleHeading")?.addEventListener("click", () => {
+      titleTaps++;
+      clearTimeout(tapResetTimer);
+      tapResetTimer = setTimeout(() => { titleTaps = 0; }, 2200);
+      if (titleTaps >= 5) { titleTaps = 0; openAdminFlow(); }
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === "a") {
+        e.preventDefault();
+        openAdminFlow();
+      }
+    });
     document.querySelectorAll(".grade-pill").forEach((pill) => {
       pill.onclick = () => applyGradeUI(pill.dataset.grade);
     });
