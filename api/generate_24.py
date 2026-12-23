@@ -151,7 +151,7 @@ def build_24_bundle(payload: dict) -> dict:
     count = max(1, min(24, int(payload.get("count") or 24)))
     base_items = payload.get("items") or []
     has_p4 = bool(payload.get("hasPart4")) or any(it.get("part") == 4 for it in base_items)
-    max_score = int(payload.get("maxScore") or (7 if has_p4 else 10))
+    max_score = int(payload.get("maxScore") or 10)
 
     exams = []
     for k in range(count):

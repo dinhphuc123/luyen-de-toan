@@ -770,8 +770,8 @@
     });
 
     const storageNote = saved.mode === "local" ? "Đã lưu cục bộ trên máy" : `Đã đồng bộ lên ${saved.mode.toUpperCase()}`;
-    const is10Scale = activeExam.maxScore === 10;
-    const maxNum = is10Scale ? 10 : 7;
+    const hasPart4 = examItems.some((i) => i.part === 4);
+    const maxNum = 10;
     const ratio = total / maxNum;
     const rankLabel = ratio >= 0.85 ? "🏆 Xuất sắc" : ratio >= 0.7 ? "🌟 Khá" : ratio >= 0.5 ? "✅ Đạt" : "📘 Cần ôn thêm";
     const p1Max = (examItems.filter(i => i.part === 1).length * 0.25).toFixed(2).replace(".", ",");
@@ -781,14 +781,14 @@
     $("resultBanner").innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:8px;">
         <div style="font-size:19px;font-weight:800;color:var(--accent-bright);">
-          🎉 KẾT QUẢ: ${total.toFixed(2)} / ${is10Scale ? "10,00" : "7,00"} điểm
+          🎉 KẾT QUẢ: ${total.toFixed(2)} / 10,00 điểm
         </div>
         <span class="pill-badge" style="border-color:var(--accent);color:var(--accent-bright);">${rankLabel}</span>
       </div>
       <div>
         • Phần I: <b>${p1Score.toFixed(2)}/${p1Max}đ</b> &nbsp;|&nbsp;
         Phần II: <b>${p2Score.toFixed(2)}/${p2Max}đ</b> &nbsp;|&nbsp;
-        Phần III: <b>${p3Score.toFixed(2)}/${p3Max}đ</b>${is10Scale ? "" : " &nbsp;|&nbsp; Phần IV: <i>Tự luận 3,00đ (đối chiếu lời giải)</i>"}
+        Phần III: <b>${p3Score.toFixed(2)}/${p3Max}đ</b>${hasPart4 ? " &nbsp;|&nbsp; Phần IV: <i>Tự luận 3,00đ (đối chiếu lời giải)</i>" : ""}
       </div>
       <div style="font-size:13px;color:var(--text-muted);margin-top:6px;">
         ⏱️ Thời gian làm: ${Math.floor(durationSec / 60)} phút ${durationSec % 60} giây • Rời tab: ${tabSwitches} lần • ${storageNote}
@@ -913,11 +913,10 @@
     const map = new Map();
     records.forEach((r) => {
       const key = `${r.name.toLowerCase()}__${r.className.toLowerCase()}`;
-      if (!map.has(key)) map.set(key, { name: r.name, className: r.className, attempts: [], exams: new Set(), maxScale: 7 });
+      if (!map.has(key)) map.set(key, { name: r.name, className: r.className, attempts: [], exams: new Set(), maxScale: 10 });
       const st = map.get(key);
       st.attempts.push(Number(r.score));
       st.exams.add(r.examCode);
-      if (Number(r.score) > 7 || (window.CUSTOM_EXAMS?.[r.examCode]?.maxScore === 10)) st.maxScale = 10;
     });
 
     const body = $("rubricBody");
@@ -1142,7 +1141,7 @@
 
     flushCur();
     const hasPart4 = items.some((it) => it.part === 4);
-    return { items, grade: detectedGrade, hasPart4, maxScore: hasPart4 ? 7 : 10 };
+    return { items, grade: detectedGrade, hasPart4, maxScore: 10 };
   }
 
   function renderCustomBundlesTable() {
