@@ -284,6 +284,14 @@
     return bundlesCache;
   }
 
+  function sbHeaders(sb, extra = {}) {
+    const h = { apikey: sb.anonKey, ...extra };
+    if (sb.anonKey && sb.anonKey.startsWith("eyJ")) {
+      h.Authorization = `Bearer ${sb.anonKey}`;
+    }
+    return h;
+  }
+
   async function saveCustomBundle(bundle) {
     const clean = {
       bundleId: bundle.bundleId || ("bundle_" + Date.now()),
@@ -294,6 +302,8 @@
       exams: bundle.exams || [],
       createdAt: Date.now()
     };
+    let syncedToCloud = false;
+    let cloudError = "";
     const mode = cfg().storageMode || "local";
     if (mode === "supabase" && cfg().supabase?.url && cfg().supabase?.anonKey) {
       const sb = cfg().supabase;
@@ -301,12 +311,7 @@
       try {
         const res = await fetch(`${sb.url.replace(/\/$/, "")}/rest/v1/${tbl}`, {
           method: "POST",
-          headers: {
-            apikey: sb.anonKey,
-            Authorization: `Bearer ${sb.anonKey}`,
-            "Content-Type": "application/json",
-            Prefer: "return=minimal"
-          },
+          headers: sbHeaders(sb, { "Content-Type": "application/json", Prefer: "return=minimal" }),
           body: JSON.stringify({
             bundle_id: clean.bundleId,
             title: clean.title,
@@ -317,22 +322,28 @@
             created_at: clean.createdAt
           })
         });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        if (!res.ok) {
+          const errTxt = await res.text();
+          throw new Error(`HTTP ${res.status}: ${errTxt}`);
+        }
+        syncedToCloud = true;
       } catch (e) {
-        console.warn("Lỗi lưu kho đề lên Supabase (vẫn lưu cục bộ):", e);
+        cloudError = String(e.message || e);
+        console.warn("Lỗi lưu kho đề lên Supabase:", e);
       }
     } else if (mode === "firebase" && fbState.ready) {
       try {
         const { collection } = await import("https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js");
         const docRef = await fbState.addDoc(collection(fbState.db, "toan12_custom_exams"), clean);
         clean.docId = docRef.id;
+        syncedToCloud = true;
       } catch (e) {
-        console.warn("Lỗi lưu kho đề lên Firebase (vẫn lưu cục bộ):", e);
+        cloudError = String(e.message || e);
       }
     }
     bundlesCache = [clean, ...bundlesCache.filter(b => b.bundleId !== clean.bundleId)];
     writeLocalBundles(bundlesCache);
-    return clean;
+    return { ...clean, syncedToCloud, cloudError };
   }
 
   async function deleteCustomBundle(bundleId) {

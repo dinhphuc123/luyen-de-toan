@@ -1584,8 +1584,13 @@
       const saved = await window.AppStorage.saveCustomBundle(toSave);
       registerCustomBundles([saved]);
       renderCustomBundlesTable();
-      status.textContent = `🎉 Đã lưu thành công "${saved.title}" (${saved.count} mã đề) lên Supabase!`;
-      pendingImportedBundle = null;
+      if (saved.cloudError) {
+        status.textContent = `⚠️ Lưu Supabase thất bại (${saved.cloudError}). Hãy tắt RLS trong Supabase SQL Editor rồi lưu lại!`;
+        btn.disabled = false;
+      } else {
+        status.textContent = `🎉 Đã lưu thành công "${saved.title}" (${saved.count} mã đề) lên Supabase!`;
+        pendingImportedBundle = null;
+      }
     };
     $("exportExcelBtn").onclick = exportExcel;
     $("lbSearchInput").addEventListener("input", renderLeaderboardRows);
