@@ -58,20 +58,39 @@
   function populateExamSelector() {
     const sel = $("examSelect");
     if (!sel) return;
-    sel.innerHTML = `<option value="random">🎲 Ngẫu nhiên (1/24 đề)</option>`;
-    if (window.CUSTOM_EXAMS) {
-      Object.values(window.CUSTOM_EXAMS).forEach((ex) => {
-        const opt = document.createElement("option");
-        opt.value = ex.code;
-        opt.textContent = ex.label || `Mã đề ${ex.code}`;
-        sel.appendChild(opt);
-      });
+    const grade = $("gradeSelect")?.value || "12";
+    sel.innerHTML = "";
+
+    const customList = window.CUSTOM_EXAMS
+      ? Object.values(window.CUSTOM_EXAMS).filter((ex) => String(ex.grade || "12") === grade)
+      : [];
+
+    if (grade === "12") {
+      const rnd = document.createElement("option");
+      rnd.value = "random";
+      rnd.textContent = "🎲 Ngẫu nhiên (1/24 đề Toán 12)";
+      sel.appendChild(rnd);
     }
-    for (let i = 0; i < (window.ExamGenerator?.TOTAL_EXAMS || 24); i++) {
+
+    customList.forEach((ex) => {
       const opt = document.createElement("option");
-      opt.value = String(i);
-      opt.textContent = `Mã đề ${101 + i}`;
+      opt.value = ex.code;
+      opt.textContent = ex.label || `Mã đề ${ex.code}`;
       sel.appendChild(opt);
+    });
+
+    if (grade === "12") {
+      for (let i = 0; i < (window.ExamGenerator?.TOTAL_EXAMS || 24); i++) {
+        const opt = document.createElement("option");
+        opt.value = String(i);
+        opt.textContent = `Mã đề ${101 + i}`;
+        sel.appendChild(opt);
+      }
+    } else if (!customList.length) {
+      const emptyOpt = document.createElement("option");
+      emptyOpt.value = "";
+      emptyOpt.textContent = `Chưa có đề Khối ${grade} (Admin vào ⚙️ → Kho đề để nhập .docx)`;
+      sel.appendChild(emptyOpt);
     }
   }
 
@@ -249,6 +268,11 @@
     alertBox.style.display = "none";
 
     const selVal = $("examSelect").value;
+    if (!selVal) {
+      alertBox.textContent = "❌ Khối lớp này chưa có đề thi. Admin vui lòng vào ⚙️ → Kho đề để nhập file .docx!";
+      alertBox.style.display = "block";
+      return;
+    }
     const examIndex = selVal === "random"
       ? Math.floor(Math.random() * (window.ExamGenerator?.TOTAL_EXAMS || 24))
       : (window.CUSTOM_EXAMS && window.CUSTOM_EXAMS[selVal] ? selVal : Number(selVal));
@@ -828,98 +852,149 @@
     });
   }
 
-  function parsePlainTextToItems(rawText) {
-    const text = String(rawText || "")
-      .normalize("NFC")
-      .replace(/\u00a0/g, " ")
-      .replace(/\r\n/g, "\n")
-      .replace(/[ \t]+/g, " ");
+  // Parser chuẩn OLM (Bản Giáo Viên .docx -> HTML từ mammoth.convertToHtml)
+  // Tự động nhận diện: Khối 10/11/12, [NB]/[TH]/[VD]/[TL], đáp án gạch chân <u>A.</u>/<u>a)</u>,
+  // Trả lời: [[...]], lời giải [HDG], hình ảnh <img> và bảng biểu <table>.
+  function parseOlmDocxHtml(html) {
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    const fullText = (doc.body.textContent || "").normalize("NFC");
 
-    if (text.trim().length < 20) {
-      throw new Error("Không đọc được chữ từ file (có thể đây là file PDF dạng ảnh scan). Hãy dùng file Word (.docx) hoặc PDF có lớp chữ gốc.");
+    // Tự động nhận diện khối lớp từ tiêu đề file Word
+    let detectedGrade = $("importGradeSelect")?.value || "12";
+    const gradeMatch = fullText.match(/L[ỚO]P\s*(10|11|12)/i);
+    if (gradeMatch) {
+      detectedGrade = gradeMatch[1];
+      if ($("importGradeSelect")) $("importGradeSelect").value = detectedGrade;
     }
 
+    const nodes = Array.from(doc.body.children);
+    let currentPart = 1;
     const items = [];
-    // Xác định các mốc PHẦN I, II, III, IV (không phân biệt hoa/thường)
-    const partRegex = /PH[ẦA]N\s+(IV|III|II|I)\b/gi;
-    const partMarkers = [];
-    let pm;
-    while ((pm = partRegex.exec(text)) !== null) {
-      const rom = pm[1].toUpperCase();
-      partMarkers.push({ pos: pm.index, part: { I: 1, II: 2, III: 3, IV: 4 }[rom] || 1 });
-    }
+    let cur = null;
+    let inHdg = false;
 
-    const getPartAt = (idx) => {
-      let p = 1;
-      for (const m of partMarkers) {
-        if (m.pos <= idx) p = m.part;
+    const flushCur = () => {
+      if (!cur) return;
+      if (cur.part === 1 && cur.options.length < 4) {
+        while (cur.options.length < 4) cur.options.push("...");
       }
-      return p;
+      if (cur.part === 2 && cur.statements.length < 4) {
+        const ls = ["a", "b", "c", "d"];
+        while (cur.statements.length < 4) {
+          cur.statements.push({ letter: ls[cur.statements.length], text: "..." });
+          cur.answer.push("S");
+        }
+      }
+      items.push(cur);
+      cur = null;
+      inHdg = false;
     };
 
-    const qRegex = /(?:^|[\n\s])((?:Câu|Bài)\s*0*(\d+)\s*[\.\:\)\-])\s*/gi;
-    const matches = [];
-    let qm;
-    while ((qm = qRegex.exec(text)) !== null) {
-      matches.push({ start: qm.index, bodyStart: qm.index + qm[0].length, qNum: Number(qm[2]) });
-    }
+    const levelMap = { NB: "Nhận biết", TH: "Thông hiểu", VD: "Vận dụng", VDC: "Vận dụng cao" };
 
-    for (let i = 0; i < matches.length; i++) {
-      const cur = matches[i];
-      const end = i + 1 < matches.length ? matches[i + 1].start : text.length;
-      const body = text.slice(cur.bodyStart, end).trim();
-      if (!body) continue;
+    for (const el of nodes) {
+      const rawTxt = (el.textContent || "").normalize("NFC").replace(/\u00a0/g, " ").trim();
+      const elHtml = el.tagName === "TABLE"
+        ? `<div class="table-center-row">${el.outerHTML.replace("<table", '<table class="sgk-table"')}</div>`
+        : el.innerHTML;
 
-      const part = getPartAt(cur.start);
-      const qNum = cur.qNum;
+      if (!rawTxt && !el.querySelector("img")) continue;
 
-      if (part === 1) {
-        const opts = body.split(/(?:\s|^)(?=[A-D][\.\)]\s*)/);
-        if (opts.length >= 5) {
-          items.push({
-            id: `p1_${qNum}_${i}`, part: 1, qNum, level: "Trắc nghiệm", topic: "Toán 12",
-            text: opts[0].trim(),
-            options: opts.slice(1, 5).map((o) => o.replace(/^[A-D][\.\)]\s*/, "").trim()),
-            answer: "A", solution: ""
-          });
-        } else {
-          items.push({
-            id: `p1_${qNum}_${i}`, part: 1, qNum, level: "Trắc nghiệm", topic: "Toán 12",
-            text: body, options: ["A", "B", "C", "D"], answer: "A", solution: ""
-          });
-        }
-      } else if (part === 2) {
-        const stParts = body.split(/(?:\s|^)(?=[a-d]\)\s*)/);
-        if (stParts.length >= 5) {
-          const letters = ["a", "b", "c", "d"];
-          items.push({
-            id: `p2_${qNum}_${i}`, part: 2, qNum, level: "Đúng / Sai", topic: "Toán 12",
-            text: stParts[0].trim(),
-            statements: stParts.slice(1, 5).map((s, idx) => ({
-              letter: letters[idx],
-              text: s.replace(/^[a-d]\)\s*/, "").trim()
-            })),
-            answer: ["Đ", "Đ", "S", "S"], solution: ""
-          });
-        } else {
-          items.push({
-            id: `p3_${qNum}_${i}`, part: 3, qNum, level: "Trả lời ngắn", topic: "Toán 12",
-            text: body, answer: "0", solution: ""
-          });
-        }
-      } else if (part === 3) {
-        items.push({
-          id: `p3_${qNum}_${i}`, part: 3, qNum, level: "Trả lời ngắn", topic: "Toán 12",
-          text: body, answer: "0", solution: ""
-        });
-      } else {
-        items.push({
-          id: `p4_${qNum}_${i}`, part: 4, qNum, level: "Tự luận", topic: "Toán 12",
-          text: `<b>Câu ${qNum}:</b> ${body}`, solution: ""
-        });
+      // Dừng khi gặp PHỤ LỤC / HẾT
+      if (/^(PHỤ LỤC|[-–—\s]*HẾT[-–—\s]*)/i.test(rawTxt)) {
+        flushCur();
+        break;
       }
+
+      // Nhận diện PHẦN I / II / III / IV
+      const pm = rawTxt.match(/^PH[ẦA]N\s+(IV|III|II|I)\b/i);
+      if (pm) {
+        flushCur();
+        currentPart = { I: 1, II: 2, III: 3, IV: 4 }[pm[1].toUpperCase()] || 1;
+        continue;
+      }
+
+      // Nhận diện bắt đầu Câu hỏi mới: "Câu 1. [NB] ..."
+      const qm = rawTxt.match(/^Câu\s*0*(\d+)\s*[\.\:]\s*(.*)/i);
+      if (qm) {
+        flushCur();
+        const qNum = Number(qm[1]);
+        const lvlM = rawTxt.match(/\[(NB|TH|VD|VDC)\]/i);
+        const level = lvlM ? (levelMap[lvlM[1].toUpperCase()] || lvlM[1]) : (currentPart === 4 ? "Tự luận" : "Toán học");
+        const cleanHtml = elHtml
+          .replace(/^(\s*<[^>]+>)*\s*Câu\s*0*\d+\s*[\.\:]\s*/i, "")
+          .replace(/\[(NB|TH|VD|VDC|TF|TL)\]/gi, "")
+          .trim();
+
+        cur = {
+          id: `p${currentPart}_${qNum}_${items.length}`,
+          part: currentPart,
+          qNum,
+          level,
+          topic: `Toán ${detectedGrade}`,
+          text: currentPart === 4 ? `<b>Câu ${qNum}:</b> ${cleanHtml}` : cleanHtml,
+          options: [],
+          statements: [],
+          answer: currentPart === 2 ? [] : (currentPart === 1 ? "A" : "0"),
+          solution: ""
+        };
+        inHdg = false;
+        continue;
+      }
+
+      if (!cur) continue;
+
+      // Nhận diện [HDG] (Lời giải chi tiết)
+      if (/^\[HDG\]/i.test(rawTxt)) {
+        inHdg = true;
+        cur.solution = elHtml.replace(/\[HDG\]\s*/i, "").trim();
+        continue;
+      }
+      if (inHdg) {
+        cur.solution += `<br>${elHtml}`;
+        continue;
+      }
+
+      // Phần III: Trả lời: [[9]]
+      const ansShort = rawTxt.match(/^Trả lời\s*:\s*\[\[\s*([^\]]+)\s*\]\]/i);
+      if (ansShort && cur.part === 3) {
+        cur.answer = ansShort[1].trim();
+        continue;
+      }
+
+      // Phần I: Phương án A. B. C. D. (gạch chân <u> = đáp án đúng)
+      const optM = rawTxt.match(/^([A-D])\.\s*(.*)/);
+      if (optM && cur.part === 1) {
+        const letter = optM[1];
+        const isCorrect = /<u>[^<]*[A-D]\.?[^<]*<\/u>/i.test(elHtml);
+        if (isCorrect) cur.answer = letter;
+        const optHtml = elHtml.replace(/^(\s*<[^>]+>)*\s*[A-D]\.\s*(<\/[^>]+>\s*)*/i, "").trim();
+        cur.options.push(optHtml || optM[2]);
+        continue;
+      }
+
+      // Phần II: Mệnh đề a) [NB]#... (gạch chân <u> = Đúng)
+      const stM = rawTxt.match(/^([a-d])\)\s*(.*)/);
+      if (stM && cur.part === 2) {
+        const letter = stM[1];
+        const isTrue = /<u>[^<]*[a-d]\)?[^<]*<\/u>/i.test(elHtml);
+        const stHtml = elHtml
+          .replace(/^(\s*<[^>]+>)*\s*[a-d]\)\s*(<\/[^>]+>\s*)*/i, "")
+          .replace(/\[(NB|TH|VD|VDC)\]\s*#?\s*/gi, "")
+          .replace(/^#\s*/, "")
+          .trim();
+        cur.statements.push({ letter, text: stHtml || stM[2] });
+        cur.answer.push(isTrue ? "Đ" : "S");
+        continue;
+      }
+
+      // Nội dung tiếp nối của đề bài (hình ảnh, bảng biểu, đoạn văn tiếp theo)
+      cur.text += `<br>${elHtml}`;
     }
-    return items;
+
+    flushCur();
+    const hasPart4 = items.some((it) => it.part === 4);
+    return { items, grade: detectedGrade, hasPart4, maxScore: hasPart4 ? 7 : 10 };
   }
 
   function renderCustomBundlesTable() {
@@ -979,27 +1054,32 @@
         throw new Error("File JSON không đúng định dạng gói đề (cần trường exams[]).");
       }
 
-      let rawText = "";
       if (ext === "docx") {
         await loadScriptOnce("https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js", () => Boolean(window.mammoth));
-        const res = await window.mammoth.extractRawText({ arrayBuffer: await file.arrayBuffer() });
-        rawText = res.value || "";
+        const res = await window.mammoth.convertToHtml({ arrayBuffer: await file.arrayBuffer() });
+        const parsed = parseOlmDocxHtml(res.value || "");
+        if (!parsed.items.length) throw new Error("Không tìm thấy cấu trúc 'Câu 1.' trong file Word (.docx).");
+        const code = String(500 + Math.floor(Math.random() * 400));
+        pendingImportedBundle = {
+          bundleId: "bundle_" + Date.now(),
+          title: defaultTitle,
+          grade: parsed.grade,
+          count: 1,
+          maxScore: parsed.maxScore,
+          exams: [{
+            code,
+            grade: parsed.grade,
+            label: `📘 [Khối ${parsed.grade}] ${defaultTitle} (Mã ${code})`,
+            maxScore: parsed.maxScore,
+            hasPart4: parsed.hasPart4,
+            items: parsed.items
+          }]
+        };
+        status.textContent = `✅ Đọc chuẩn OLM thành công: Khối ${parsed.grade} • ${parsed.items.length} câu hỏi (tự nhận đáp án gạch chân, [[...]], [HDG] & hình ảnh). Bấm Lưu để đưa lên kho đề!`;
+        saveBtn.disabled = false;
       } else {
         throw new Error("Chỉ hỗ trợ file Word (.docx) hoặc gói đề (.json).");
       }
-
-      const items = parsePlainTextToItems(rawText);
-      if (!items.length) throw new Error("Không nhận diện được cấu trúc 'Câu 1.' trong file.");
-      const code = String(500 + Math.floor(Math.random() * 400));
-      pendingImportedBundle = {
-        bundleId: "bundle_" + Date.now(),
-        title: defaultTitle,
-        count: 1,
-        maxScore: 10,
-        exams: [{ code, label: `📄 ${defaultTitle} (Mã ${code})`, maxScore: 10, hasPart4: false, items }]
-      };
-      status.textContent = `✅ Đã bóc tách ${items.length} câu hỏi từ file .${ext.toUpperCase()} (Mã đề ${code}). Gợi ý: dùng scripts/exam_factory.py để sinh 24 mã đề thay số đẹp bằng SymPy!`;
-      saveBtn.disabled = false;
     } catch (err) {
       status.textContent = `❌ Lỗi: ${err.message || err}`;
     }
@@ -1022,6 +1102,11 @@
 
     $("welcomeThemeBtn").onclick = toggleTheme;
     $("examThemeBtn").onclick = toggleTheme;
+    $("gradeSelect")?.addEventListener("change", () => {
+      const g = $("gradeSelect").value;
+      $("appTitleHeading").textContent = `ÔN TẬP HK I • TOÁN ${g}`;
+      populateExamSelector();
+    });
     $("welcomeAdminBtn").onclick = openAdminFlow;
     $("examAdminBtn").onclick = openAdminFlow;
     $("startBtn").onclick = startNewExam;

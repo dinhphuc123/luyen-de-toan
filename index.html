@@ -52,14 +52,23 @@
       <div class="form-row-2">
         <div class="form-field">
           <label for="studentClass">🏫 Lớp *</label>
-          <input type="text" id="studentClass" placeholder="VD: 12A1" />
+          <input type="text" id="studentClass" placeholder="VD: 10A1, 11A2, 12A1" />
         </div>
         <div class="form-field">
-          <label for="examSelect">📄 Chọn mã đề</label>
-          <select id="examSelect">
-            <option value="random">🎲 Ngẫu nhiên (1/24 đề)</option>
+          <label for="gradeSelect">🎓 Khối lớp</label>
+          <select id="gradeSelect">
+            <option value="12">Khối 12</option>
+            <option value="11">Khối 11</option>
+            <option value="10">Khối 10</option>
           </select>
         </div>
+      </div>
+
+      <div class="form-field">
+        <label for="examSelect">📄 Chọn mã đề</label>
+        <select id="examSelect">
+          <option value="random">🎲 Ngẫu nhiên (1/24 đề)</option>
+        </select>
       </div>
 
       <label class="toggle-option" for="antiCheatToggle">
@@ -292,13 +301,21 @@
         <div class="form-row-2" style="margin-bottom:10px;">
           <div class="form-field" style="margin-bottom:0;">
             <label for="importBundleTitle">Tên bộ đề</label>
-            <input type="text" id="importBundleTitle" placeholder="VD: Đề thi thử Sở HN 2026" />
+            <input type="text" id="importBundleTitle" placeholder="VD: Đề kiểm tra HK1 - Toán 10 (Đề 02)" />
           </div>
           <div class="form-field" style="margin-bottom:0;">
-            <label for="importExamFile">Chọn file (.docx, .json)</label>
-            <input type="file" id="importExamFile" accept=".docx,.json"
-              style="width:100%;padding:8px;background:var(--surface);border:1px solid var(--border);border-radius:10px;color:var(--text);" />
+            <label for="importGradeSelect">Thuộc Khối lớp</label>
+            <select id="importGradeSelect">
+              <option value="12">Khối 12</option>
+              <option value="11">Khối 11</option>
+              <option value="10">Khối 10</option>
+            </select>
           </div>
+        </div>
+        <div class="form-field" style="margin-bottom:10px;">
+          <label for="importExamFile">Chọn file Word chuẩn OLM (.docx) hoặc gói đề (.json)</label>
+          <input type="file" id="importExamFile" accept=".docx,.json"
+            style="width:100%;padding:8px;background:var(--surface);border:1px solid var(--border);border-radius:10px;color:var(--text);" />
         </div>
         <div id="importPreviewStatus" style="font-size:13px;color:var(--text-muted);margin:8px 0;"></div>
         <button type="button" class="btn btn-primary" id="saveImportedBundleBtn" disabled>💾 Lưu bộ đề vào hệ thống</button>

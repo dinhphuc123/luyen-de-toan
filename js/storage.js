@@ -263,6 +263,7 @@
     const clean = {
       bundleId: bundle.bundleId || ("bundle_" + Date.now()),
       title: String(bundle.title || "Bộ đề mới"),
+      grade: String(bundle.grade || "12"),
       count: Number(bundle.exams?.length || 1),
       maxScore: Number(bundle.maxScore || 10),
       exams: bundle.exams || [],
