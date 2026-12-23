@@ -74,6 +74,51 @@
     document.querySelectorAll(".exam-chip").forEach((c) => c.classList.toggle("active", c.dataset.val === val));
   }
 
+  // Phát đề ngẫu nhiên công bằng 2 lớp:
+  // 1) Loại các mã đề chính học sinh này đã làm (chỉ xoay vòng khi đã làm hết)
+  // 2) Trong các mã đề còn lại, ưu tiên mã đề ít người trong cùng Lớp làm nhất (ưu tiên 0 lượt)
+  function pickFairRandomExam(grade, studentName, studentClass) {
+    const records = window.AppStorage?.getRecords?.() || [];
+    const norm = (s) => String(s || "").trim().toLowerCase();
+    const sName = norm(studentName);
+    const sClass = norm(studentClass);
+
+    const pool = grade === "12"
+      ? Array.from({ length: window.ExamGenerator?.TOTAL_EXAMS || 24 }, (_, i) => ({ key: i, code: String(101 + i) }))
+      : Object.values(window.CUSTOM_EXAMS || {})
+          .filter((ex) => String(ex.grade || "12") === grade)
+          .map((ex) => ({ key: ex.code, code: String(ex.code) }));
+
+    if (!pool.length) return null;
+
+    const myDone = new Set(
+      records.filter((r) => norm(r.name) === sName && norm(r.className) === sClass).map((r) => String(r.examCode))
+    );
+    const classCounts = {};
+    records
+      .filter((r) => norm(r.className) === sClass)
+      .forEach((r) => {
+        const c = String(r.examCode);
+        classCounts[c] = (classCounts[c] || 0) + 1;
+      });
+
+    let candidates = pool.filter((p) => !myDone.has(p.code));
+    if (!candidates.length) candidates = pool; // Học sinh đã làm hết toàn bộ kho đề -> xoay vòng
+
+    const minUse = Math.min(...candidates.map((p) => classCounts[p.code] || 0));
+    const leastUsed = candidates.filter((p) => (classCounts[p.code] || 0) === minUse);
+    return leastUsed[Math.floor(Math.random() * leastUsed.length)].key;
+  }
+
+  function syncStrictModePickerUI() {
+    const open24Btn = $("openExamPickerSheetBtn");
+    const grade = $("gradeSelect")?.value || "12";
+    const strict = Boolean($("antiCheatToggle")?.checked);
+    if (open24Btn) {
+      open24Btn.style.display = (grade === "12" && !strict) ? "flex" : "none";
+    }
+  }
+
   function closeExamPickerSheet() {
     $("examPickerSheet")?.classList.remove("open");
     $("examPickerBackdrop")?.classList.remove("open");
@@ -147,9 +192,9 @@
       selectExamValue(cards[0].val, cards[0].shortLabel);
     }
 
-    // Lưới 24 mã đề (101 - 124) trong Bottom Sheet cho Khối 12
+    // Lưới 24 mã đề (101 - 124) trong Bottom Sheet cho Khối 12 (ẩn khi bật Chế độ thi nghiêm túc)
     if (open24Btn && gridEl) {
-      open24Btn.style.display = grade === "12" ? "flex" : "none";
+      syncStrictModePickerUI();
       gridEl.innerHTML = "";
       if (grade === "12") {
         for (let i = 0; i < (window.ExamGenerator?.TOTAL_EXAMS || 24); i++) {
@@ -371,11 +416,11 @@
     }
     let examIndex;
     if (selVal === "random") {
-      if (grade === "12") {
-        examIndex = Math.floor(Math.random() * (window.ExamGenerator?.TOTAL_EXAMS || 24));
-      } else {
-        const gradeExams = Object.values(window.CUSTOM_EXAMS || {}).filter((ex) => String(ex.grade || "12") === grade);
-        examIndex = gradeExams[Math.floor(Math.random() * gradeExams.length)].code;
+      examIndex = pickFairRandomExam(grade, name, className);
+      if (examIndex === null || examIndex === undefined) {
+        alertBox.textContent = `❌ Khối ${grade} chưa có đề thi khả dụng!`;
+        alertBox.style.display = "block";
+        return;
       }
     } else {
       examIndex = (window.CUSTOM_EXAMS && window.CUSTOM_EXAMS[selVal]) ? selVal : Number(selVal);
@@ -1253,6 +1298,7 @@
     });
     $("closeExamPickerSheetBtn")?.addEventListener("click", closeExamPickerSheet);
     $("examPickerBackdrop")?.addEventListener("click", closeExamPickerSheet);
+    $("antiCheatToggle")?.addEventListener("change", syncStrictModePickerUI);
     $("welcomeAdminBtn").onclick = openAdminFlow;
     $("examAdminBtn").onclick = openAdminFlow;
     $("startBtn").onclick = startNewExam;
