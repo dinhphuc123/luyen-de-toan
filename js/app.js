@@ -9,6 +9,7 @@
   const CFG = window.APP_CONFIG || {};
   const TOTAL_SEC = (CFG.examDurationMinutes || 90) * 60;
   const THEME_KEY = "toan12_hk1_theme_v2";
+  const GRADE_KEY = "toan12_selected_grade_v2";
 
   // --- Trạng thái phiên làm bài ---
   let activeExam = null;
@@ -96,9 +97,17 @@
     if (grade === "12") {
       cards.push({
         val: "random",
-        title: "🎲 Thi thử ngẫu nhiên (1/24 đề)",
+        title: "🎲 Thi thử ngẫu nhiên (1/24 đề Toán 12)",
         meta: "21 câu • 7,0đ TN + 3,0đ Tự luận • 90 phút",
-        shortLabel: "Ngẫu nhiên (1/24 đề)",
+        shortLabel: "Ngẫu nhiên (Khối 12)",
+        doneScore: null
+      });
+    } else if (customList.length >= 2) {
+      cards.push({
+        val: "random",
+        title: `🎲 Thi thử ngẫu nhiên (1/${customList.length} đề Khối ${grade})`,
+        meta: `Chọn ngẫu nhiên đề thuộc Khối ${grade} • 90 phút`,
+        shortLabel: `Ngẫu nhiên (Khối ${grade})`,
         doneScore: null
       });
     }
@@ -164,12 +173,31 @@
   function registerCustomBundles(bundles) {
     window.CUSTOM_EXAMS = window.CUSTOM_EXAMS || {};
     (bundles || []).forEach((b) => {
+      const bGrade = String(b.grade || "12");
       (b.exams || []).forEach((ex) => {
         if (ex && ex.code && Array.isArray(ex.items) && ex.items.length) {
-          window.CUSTOM_EXAMS[String(ex.code)] = ex;
+          window.CUSTOM_EXAMS[String(ex.code)] = { ...ex, grade: String(ex.grade || bGrade) };
         }
       });
     });
+    populateExamSelector();
+  }
+
+  function applyGradeUI(grade) {
+    const g = ["10", "11", "12"].includes(String(grade)) ? String(grade) : "12";
+    localStorage.setItem(GRADE_KEY, g);
+    if ($("gradeSelect")) $("gradeSelect").value = g;
+    document.querySelectorAll(".grade-pill").forEach((p) => p.classList.toggle("active", p.dataset.grade === g));
+    if ($("appTitleHeading")) $("appTitleHeading").textContent = `ÔN TẬP HK I • TOÁN ${g}`;
+    const brandPill = document.querySelector(".brand-pill");
+    if (brandPill) brandPill.textContent = `📐 HỆ THỐNG LUYỆN ĐỀ TOÁN ${g}`;
+    if ($("appSubtitleHeading")) {
+      $("appSubtitleHeading").textContent = g === "12"
+        ? "Cấu trúc chuẩn 90 phút • 24 Mã đề + Đề Sở GD&ĐT Hà Nội • Tự chấm & Lời giải chi tiết"
+        : `Luyện đề Toán Khối ${g} • Cấu trúc chuẩn 90 phút • Tự chấm & Lời giải chi tiết`;
+    }
+    const topTitle = document.querySelector(".top-exam-title");
+    if (topTitle) topTitle.textContent = `LUYỆN ĐỀ HK I • TOÁN ${g}`;
     populateExamSelector();
   }
 
@@ -335,14 +363,23 @@
     alertBox.style.display = "none";
 
     const selVal = $("examSelect").value;
+    const grade = $("gradeSelect")?.value || "12";
     if (!selVal) {
-      alertBox.textContent = "❌ Khối lớp này chưa có đề thi. Admin vui lòng vào ⚙️ → Kho đề để nhập file .docx!";
+      alertBox.textContent = `❌ Khối ${grade} chưa có đề thi. Admin vui lòng vào ⚙️ → Kho đề để nhập file .docx!`;
       alertBox.style.display = "block";
       return;
     }
-    const examIndex = selVal === "random"
-      ? Math.floor(Math.random() * (window.ExamGenerator?.TOTAL_EXAMS || 24))
-      : (window.CUSTOM_EXAMS && window.CUSTOM_EXAMS[selVal] ? selVal : Number(selVal));
+    let examIndex;
+    if (selVal === "random") {
+      if (grade === "12") {
+        examIndex = Math.floor(Math.random() * (window.ExamGenerator?.TOTAL_EXAMS || 24));
+      } else {
+        const gradeExams = Object.values(window.CUSTOM_EXAMS || {}).filter((ex) => String(ex.grade || "12") === grade);
+        examIndex = gradeExams[Math.floor(Math.random() * gradeExams.length)].code;
+      }
+    } else {
+      examIndex = (window.CUSTOM_EXAMS && window.CUSTOM_EXAMS[selVal]) ? selVal : Number(selVal);
+    }
 
     launchExam({
       examIndex,
@@ -1143,8 +1180,15 @@
       if (ext === "json") {
         const data = JSON.parse(await file.text());
         if (Array.isArray(data.exams) && data.exams.length) {
-          pendingImportedBundle = { ...data, title: $("importBundleTitle").value.trim() || data.title || defaultTitle };
-          status.textContent = `✅ Đã đọc gói JSON: ${pendingImportedBundle.exams.length} mã đề (${pendingImportedBundle.exams[0].items.length} câu/đề). Sẵn sàng lưu!`;
+          const g = $("importGradeSelect")?.value || String(data.grade || "12");
+          const stampedExams = data.exams.map((ex) => ({ ...ex, grade: String(ex.grade || g) }));
+          pendingImportedBundle = {
+            ...data,
+            grade: g,
+            exams: stampedExams,
+            title: $("importBundleTitle").value.trim() || data.title || defaultTitle
+          };
+          status.textContent = `✅ Đã đọc gói JSON (Khối ${g}): ${pendingImportedBundle.exams.length} mã đề (${pendingImportedBundle.exams[0].items.length} câu/đề). Sẵn sàng lưu!`;
           saveBtn.disabled = false;
           return;
         }
@@ -1191,7 +1235,7 @@
     if (CFG.appSubtitle) $("appSubtitleHeading").textContent = CFG.appSubtitle;
 
     applyTheme(localStorage.getItem(THEME_KEY) || "dark");
-    populateExamSelector();
+    applyGradeUI(localStorage.getItem(GRADE_KEY) || "12");
     checkDraftOnLoad();
     window.AppStorage.initStorage(updateStorageIndicator).then(async () => {
       const bundles = await window.AppStorage.loadCustomBundles();
@@ -1201,13 +1245,7 @@
     $("welcomeThemeBtn").onclick = toggleTheme;
     $("examThemeBtn").onclick = toggleTheme;
     document.querySelectorAll(".grade-pill").forEach((pill) => {
-      pill.onclick = () => {
-        const g = pill.dataset.grade;
-        document.querySelectorAll(".grade-pill").forEach((p) => p.classList.toggle("active", p === pill));
-        if ($("gradeSelect")) $("gradeSelect").value = g;
-        $("appTitleHeading").textContent = `ÔN TẬP HK I • TOÁN ${g}`;
-        populateExamSelector();
-      };
+      pill.onclick = () => applyGradeUI(pill.dataset.grade);
     });
     $("openExamPickerSheetBtn")?.addEventListener("click", () => {
       $("examPickerSheet")?.classList.add("open");
