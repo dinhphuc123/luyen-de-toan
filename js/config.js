@@ -23,8 +23,8 @@ window.APP_CONFIG = {
   // Cấu hình Supabase (lưu kết quả thi + kho đề nhiều ảnh không giới hạn 1MB)
   // Điền URL và Anon Key từ Supabase -> Project Settings -> API
   supabase: {
-    url: "",
-    anonKey: "",
+    url: "https://hxpjcjaslnoglatygeno.supabase.co",
+    anonKey: "sb_publishable_jgQC_s7mSRmNfKMcPU81ig_JvQbnCEl",
     table: "toan12_hk1_results",
     examsTable: "toan12_custom_exams"
   },
