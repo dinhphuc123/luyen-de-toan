@@ -588,6 +588,12 @@ body {
   display: inline-block;
   max-width: 100%;
 }
+.sgk-fig-img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  max-height: 270px;
+}
 .q-figure-caption {
   font-size: 12.5px;
   color: var(--text-muted);

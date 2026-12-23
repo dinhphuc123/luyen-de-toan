@@ -3,25 +3,15 @@
  * Gồm: Đề kiểm tra cuối HK I Toán 12 — Sở GD&ĐT Hà Nội (2026–2027) | Mã đề 1218
  */
 (function () {
-  // --- SVG 1: Phần I Câu 4 (Đồ thị qua (-1;3), CT (0;-1), CĐ (2;3)) ---
-  const svgP1C4 = `<svg width="265" height="215" viewBox="0 0 275 225" xmlns="http://www.w3.org/2000/svg">
-    <defs><marker id="arrH1" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1 L 10 5 L 0 9 z" fill="#0f172a"/></marker></defs>
-    <line x1="20" y1="150" x2="258" y2="150" stroke="#0f172a" stroke-width="1.5" marker-end="url(#arrH1)"/>
-    <line x1="95" y1="215" x2="95" y2="12" stroke="#0f172a" stroke-width="1.5" marker-end="url(#arrH1)"/>
-    <text x="250" y="166" font-family="Times New Roman, serif" font-style="italic" font-size="15" font-weight="bold" fill="#0f172a">x</text>
-    <text x="102" y="22" font-family="Times New Roman, serif" font-style="italic" font-size="15" font-weight="bold" fill="#0f172a">y</text>
-    <text x="80" y="164" font-family="Times New Roman, serif" font-style="italic" font-size="14" fill="#0f172a">O</text>
-    <line x1="55" y1="150" x2="55" y2="54" stroke="#64748b" stroke-width="1.2" stroke-dasharray="4,3"/>
-    <line x1="175" y1="150" x2="175" y2="54" stroke="#64748b" stroke-width="1.2" stroke-dasharray="4,3"/>
-    <line x1="55" y1="54" x2="175" y2="54" stroke="#64748b" stroke-width="1.2" stroke-dasharray="4,3"/>
-    <text x="48" y="166" font-family="Times New Roman, serif" font-size="14" font-weight="bold" fill="#0f172a">-1</text>
-    <text x="172" y="166" font-family="Times New Roman, serif" font-size="14" font-weight="bold" fill="#0f172a">2</text>
-    <text x="82" y="59" font-family="Times New Roman, serif" font-size="14" font-weight="bold" fill="#0f172a">3</text>
-    <text x="76" y="186" font-family="Times New Roman, serif" font-size="14" font-weight="bold" fill="#0f172a">-1</text>
-    <path d="M 48 16 C 58 95, 78 182, 95 182 C 118 182, 152 54, 175 54 C 194 54, 210 135, 222 208" fill="none" stroke="#1d4ed8" stroke-width="2.4" stroke-linecap="round"/>
-    <circle cx="95" cy="182" r="3.5" fill="#dc2626"/>
-    <circle cx="175" cy="54" r="3.5" fill="#dc2626"/>
-  </svg>`;
+  // Hình vẽ chuẩn SGK được sinh tự động bằng Python (scripts/generate_figures_1218.py)
+  const figImg = (file, alt) => `<img src="assets/img/1218/${file}" alt="${alt}" class="sgk-fig-img" loading="lazy" />`;
+  const svgP1C4 = figImg("p1_c4.svg", "Đồ thị hàm số y = f(x) trên đoạn [-1; 2]");
+  const svgP1C6 = figImg("p1_c6.svg", "Đồ thị hàm phân thức bậc nhất có TCĐ x = 1, TCN y = 2");
+  const svgP1C7 = figImg("p1_c7.svg", "Đồ thị hàm bậc ba y = f(x)");
+  const svgP1C12 = figImg("p1_c12.svg", "Hình lăng trụ ABC.A'B'C'");
+  const svgP2C3 = figImg("p2_c3.svg", "Hình lăng trụ đứng ABC.A'B'C' gắn hệ tọa độ Oxyz");
+  const svgP3C1 = figImg("p3_c1.svg", "Đồ thị hàm số y = (x² - x + m)/(x + n)");
+  const svgP3C5 = figImg("p3_c5.svg", "Mô hình khung khối chóp cụt tứ giác đều");
 
   // --- SVG 2: Phần I Câu 5 (BBT có TCĐ x=-1, CĐ (-3;-5), CT (1;3)) ---
   const svgP1C5 = `<div class="bbt-center-row"><div class="bbt-wrapper"><svg width="470" height="164" viewBox="0 0 470 164" xmlns="http://www.w3.org/2000/svg">
@@ -59,111 +49,7 @@
     <line x1="368" y1="142" x2="428" y2="98" stroke="#1d4ed8" stroke-width="1.6" marker-end="url(#bbtH5)"/>
   </svg></div></div>`;
 
-  // --- SVG 3: Phần I Câu 6 (Hàm phân thức TCĐ x=1, TCN y=2) ---
-  const svgP1C6 = `<svg width="260" height="205" viewBox="0 0 270 215" xmlns="http://www.w3.org/2000/svg">
-    <defs><marker id="arrH6" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1 L 10 5 L 0 9 z" fill="#0f172a"/></marker></defs>
-    <line x1="16" y1="148" x2="256" y2="148" stroke="#0f172a" stroke-width="1.5" marker-end="url(#arrH6)"/>
-    <line x1="100" y1="205" x2="100" y2="12" stroke="#0f172a" stroke-width="1.5" marker-end="url(#arrH6)"/>
-    <text x="248" y="164" font-family="Times New Roman, serif" font-style="italic" font-size="15" font-weight="bold" fill="#0f172a">x</text>
-    <text x="108" y="22" font-family="Times New Roman, serif" font-style="italic" font-size="15" font-weight="bold" fill="#0f172a">y</text>
-    <text x="86" y="163" font-family="Times New Roman, serif" font-style="italic" font-size="14" fill="#0f172a">O</text>
-    <line x1="132" y1="14" x2="132" y2="202" stroke="#dc2626" stroke-width="1.4" stroke-dasharray="5,4"/>
-    <line x1="18" y1="92" x2="252" y2="92" stroke="#dc2626" stroke-width="1.4" stroke-dasharray="5,4"/>
-    <text x="137" y="163" font-family="Times New Roman, serif" font-size="14" font-weight="bold" fill="#dc2626">1</text>
-    <text x="86" y="86" font-family="Times New Roman, serif" font-size="14" font-weight="bold" fill="#dc2626">2</text>
-    <path d="M 20 100 Q 112 106 124 202" fill="none" stroke="#1d4ed8" stroke-width="2.4"/>
-    <path d="M 140 16 Q 152 82 250 86" fill="none" stroke="#1d4ed8" stroke-width="2.4"/>
-  </svg>`;
 
-  // --- SVG 4: Phần I Câu 7 (Đồ thị bậc 3 CĐ (-1;2), CT (1;-2)) ---
-  const svgP1C7 = `<svg width="255" height="205" viewBox="0 0 265 215" xmlns="http://www.w3.org/2000/svg">
-    <defs><marker id="arrH7" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1 L 10 5 L 0 9 z" fill="#0f172a"/></marker></defs>
-    <line x1="18" y1="108" x2="252" y2="108" stroke="#0f172a" stroke-width="1.5" marker-end="url(#arrH7)"/>
-    <line x1="132" y1="205" x2="132" y2="12" stroke="#0f172a" stroke-width="1.5" marker-end="url(#arrH7)"/>
-    <text x="245" y="124" font-family="Times New Roman, serif" font-style="italic" font-size="15" font-weight="bold" fill="#0f172a">x</text>
-    <text x="139" y="22" font-family="Times New Roman, serif" font-style="italic" font-size="15" font-weight="bold" fill="#0f172a">y</text>
-    <text x="118" y="122" font-family="Times New Roman, serif" font-style="italic" font-size="13.5" fill="#0f172a">O</text>
-    <line x1="92" y1="108" x2="92" y2="48" stroke="#64748b" stroke-width="1.1" stroke-dasharray="4,3"/>
-    <line x1="92" y1="48" x2="132" y2="48" stroke="#64748b" stroke-width="1.1" stroke-dasharray="4,3"/>
-    <line x1="172" y1="108" x2="172" y2="168" stroke="#64748b" stroke-width="1.1" stroke-dasharray="4,3"/>
-    <line x1="132" y1="168" x2="172" y2="168" stroke="#64748b" stroke-width="1.1" stroke-dasharray="4,3"/>
-    <text x="84" y="123" font-family="Times New Roman, serif" font-size="13.5" font-weight="bold" fill="#0f172a">-1</text>
-    <text x="169" y="102" font-family="Times New Roman, serif" font-size="13.5" font-weight="bold" fill="#0f172a">1</text>
-    <text x="138" y="53" font-family="Times New Roman, serif" font-size="13.5" font-weight="bold" fill="#0f172a">2</text>
-    <text x="114" y="172" font-family="Times New Roman, serif" font-size="13.5" font-weight="bold" fill="#0f172a">-2</text>
-    <path d="M 52 198 C 68 95, 78 48, 92 48 C 110 48, 154 168, 172 168 C 186 168, 198 110, 212 20" fill="none" stroke="#1d4ed8" stroke-width="2.4" stroke-linecap="round"/>
-  </svg>`;
-
-  // --- SVG 5: Phần I Câu 12 (Hình lăng trụ ABC.A'B'C') ---
-  const svgP1C12 = `<svg width="240" height="195" viewBox="0 0 250 205" xmlns="http://www.w3.org/2000/svg">
-    <polygon points="45,35 195,35 105,72" fill="rgba(59,130,246,0.06)" stroke="#0f172a" stroke-width="1.6"/>
-    <line x1="45" y1="35" x2="45" y2="145" stroke="#0f172a" stroke-width="1.6"/>
-    <line x1="195" y1="35" x2="195" y2="145" stroke="#0f172a" stroke-width="1.6"/>
-    <line x1="105" y1="72" x2="105" y2="182" stroke="#0f172a" stroke-width="1.6"/>
-    <line x1="45" y1="145" x2="105" y2="182" stroke="#0f172a" stroke-width="1.6"/>
-    <line x1="105" y1="182" x2="195" y2="145" stroke="#0f172a" stroke-width="1.6"/>
-    <line x1="45" y1="145" x2="195" y2="145" stroke="#475569" stroke-width="1.4" stroke-dasharray="5,4"/>
-    <text x="32" y="34" font-family="Times New Roman, serif" font-style="italic" font-size="16" font-weight="bold" fill="#0f172a">A</text>
-    <text x="200" y="36" font-family="Times New Roman, serif" font-style="italic" font-size="16" font-weight="bold" fill="#0f172a">C</text>
-    <text x="108" y="88" font-family="Times New Roman, serif" font-style="italic" font-size="16" font-weight="bold" fill="#0f172a">B</text>
-    <text x="28" y="150" font-family="Times New Roman, serif" font-style="italic" font-size="16" font-weight="bold" fill="#0f172a">A'</text>
-    <text x="200" y="150" font-family="Times New Roman, serif" font-style="italic" font-size="16" font-weight="bold" fill="#0f172a">C'</text>
-    <text x="104" y="198" font-family="Times New Roman, serif" font-style="italic" font-size="16" font-weight="bold" fill="#0f172a">B'</text>
-  </svg>`;
-
-  // --- SVG 6: Phần II Câu 3 (Lăng trụ đứng ABC.A'B'C' gắn Oxyz) ---
-  const svgP2C3 = `<svg width="265" height="215" viewBox="0 0 275 225" xmlns="http://www.w3.org/2000/svg">
-    <defs><marker id="arrP23" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1 L 10 5 L 0 9 z" fill="#0f172a"/></marker></defs>
-    <line x1="110" y1="145" x2="110" y2="18" stroke="#0f172a" stroke-width="1.5" marker-end="url(#arrP23)"/>
-    <line x1="110" y1="145" x2="245" y2="145" stroke="#0f172a" stroke-width="1.5" marker-end="url(#arrP23)"/>
-    <line x1="110" y1="145" x2="36" y2="208" stroke="#0f172a" stroke-width="1.5" marker-end="url(#arrP23)"/>
-    <polygon points="110,60 205,60 58,105" fill="rgba(59,130,246,0.06)" stroke="#0f172a" stroke-width="1.6"/>
-    <line x1="205" y1="60" x2="205" y2="145" stroke="#0f172a" stroke-width="1.6"/>
-    <line x1="58" y1="105" x2="58" y2="190" stroke="#0f172a" stroke-width="1.6"/>
-    <line x1="58" y1="190" x2="205" y2="145" stroke="#0f172a" stroke-width="1.6"/>
-    <text x="102" y="20" font-family="Times New Roman, serif" font-style="italic" font-size="15" font-weight="bold" fill="#0f172a">z</text>
-    <text x="250" y="149" font-family="Times New Roman, serif" font-style="italic" font-size="15" font-weight="bold" fill="#0f172a">y</text>
-    <text x="22" y="212" font-family="Times New Roman, serif" font-style="italic" font-size="15" font-weight="bold" fill="#0f172a">x</text>
-    <text x="96" y="142" font-family="Times New Roman, serif" font-style="italic" font-size="15" font-weight="bold" fill="#0f172a">A</text>
-    <text x="44" y="192" font-family="Times New Roman, serif" font-style="italic" font-size="15" font-weight="bold" fill="#0f172a">B</text>
-    <text x="208" y="139" font-family="Times New Roman, serif" font-style="italic" font-size="15" font-weight="bold" fill="#0f172a">C</text>
-    <text x="115" y="55" font-family="Times New Roman, serif" font-style="italic" font-size="15" font-weight="bold" fill="#0f172a">A'</text>
-    <text x="41" y="106" font-family="Times New Roman, serif" font-style="italic" font-size="15" font-weight="bold" fill="#0f172a">B'</text>
-    <text x="208" y="58" font-family="Times New Roman, serif" font-style="italic" font-size="15" font-weight="bold" fill="#0f172a">C'</text>
-    <text x="114" y="108" font-family="Times New Roman, serif" font-size="13.5" fill="#dc2626" font-weight="bold">3</text>
-    <text x="155" y="160" font-family="Times New Roman, serif" font-size="13.5" fill="#dc2626" font-weight="bold">3</text>
-    <text x="72" y="162" font-family="Times New Roman, serif" font-size="13.5" fill="#dc2626" font-weight="bold">6</text>
-  </svg>`;
-
-  // --- SVG 7: Phần III Câu 1 (Đồ thị y=(x^2-x+1)/(x-1), TCĐ x=1, TCX y=x, cắt Oy tại (0;-1)) ---
-  const svgP3C1 = `<svg width="255" height="205" viewBox="0 0 265 215" xmlns="http://www.w3.org/2000/svg">
-    <defs><marker id="arrP31" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1 L 10 5 L 0 9 z" fill="#0f172a"/></marker></defs>
-    <line x1="18" y1="130" x2="250" y2="130" stroke="#0f172a" stroke-width="1.5" marker-end="url(#arrP31)"/>
-    <line x1="100" y1="205" x2="100" y2="14" stroke="#0f172a" stroke-width="1.5" marker-end="url(#arrP31)"/>
-    <text x="242" y="145" font-family="Times New Roman, serif" font-style="italic" font-size="15" font-weight="bold" fill="#0f172a">x</text>
-    <text x="108" y="24" font-family="Times New Roman, serif" font-style="italic" font-size="15" font-weight="bold" fill="#0f172a">y</text>
-    <text x="86" y="144" font-family="Times New Roman, serif" font-style="italic" font-size="13.5" fill="#0f172a">O</text>
-    <line x1="132" y1="16" x2="132" y2="202" stroke="#dc2626" stroke-width="1.3" stroke-dasharray="5,4"/>
-    <line x1="25" y1="205" x2="215" y2="15" stroke="#dc2626" stroke-width="1.3" stroke-dasharray="5,4"/>
-    <text x="136" y="145" font-family="Times New Roman, serif" font-size="13.5" font-weight="bold" fill="#dc2626">1</text>
-    <text x="81" y="166" font-family="Times New Roman, serif" font-size="13.5" font-weight="bold" fill="#0f172a">-1</text>
-    <path d="M 30 202 Q 100 155 124 205" fill="none" stroke="#1d4ed8" stroke-width="2.3"/>
-    <path d="M 140 16 Q 152 88 225 22" fill="none" stroke="#1d4ed8" stroke-width="2.3"/>
-    <circle cx="100" cy="162" r="3.2" fill="#dc2626"/>
-  </svg>`;
-
-  // --- SVG 8: Phần III Câu 5 (Khối chóp cụt tứ giác đều) ---
-  const svgP3C5 = `<svg width="235" height="170" viewBox="0 0 245 178" xmlns="http://www.w3.org/2000/svg">
-    <polygon points="82,28 158,28 176,46 66,46" fill="rgba(59,130,246,0.08)" stroke="#0f172a" stroke-width="1.6"/>
-    <line x1="66" y1="46" x2="32" y2="155" stroke="#0f172a" stroke-width="1.6"/>
-    <line x1="176" y1="46" x2="188" y2="155" stroke="#0f172a" stroke-width="1.6"/>
-    <line x1="158" y1="28" x2="216" y2="118" stroke="#0f172a" stroke-width="1.6"/>
-    <line x1="82" y1="28" x2="62" y2="118" stroke="#475569" stroke-width="1.3" stroke-dasharray="5,4"/>
-    <line x1="32" y1="155" x2="188" y2="155" stroke="#0f172a" stroke-width="1.6"/>
-    <line x1="188" y1="155" x2="216" y2="118" stroke="#0f172a" stroke-width="1.6"/>
-    <line x1="32" y1="155" x2="62" y2="118" stroke="#475569" stroke-width="1.3" stroke-dasharray="5,4"/>
-    <line x1="62" y1="118" x2="216" y2="118" stroke="#475569" stroke-width="1.3" stroke-dasharray="5,4"/>
-  </svg>`;
 
   const EXAM_1218 = {
     code: "1218",

@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+  "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" width="181.62pt" height="175.501715pt" viewBox="0 0 181.62 175.501715" xmlns="http://www.w3.org/2000/svg" version="1.1">
+ <metadata>
+  <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+   <cc:Work>
+    <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
+    <dc:date>2026-12-23T13:25:46.019657</dc:date>
+    <dc:format>image/svg+xml</dc:format>
+    <dc:creator>
+     <cc:Agent>
+      <dc:title>Matplotlib v3.11.2, https://matplotlib.org/</dc:title>
+     </cc:Agent>
+    </dc:creator>
+   </cc:Work>
+  </rdf:RDF>
+ </metadata>
+ <defs>
+  <style type="text/css">*{stroke-linejoin: round; stroke-linecap: butt}</style>
+ </defs>
+ <g id="figure_1">
+  <g id="patch_1">
+   <path d="M 0 175.501715 
+L 181.62 175.501715 
+L 181.62 0 
+L 0 0 
+z
+" style="fill: #ffffff"/>
+  </g>
+  <g id="axes_1">
+   <g id="line2d_1">
+    <path d="M 29.031429 24.538442 
+L 80.700779 58.235844 
+" clip-path="url(#p36a944b1b4)" style="fill: none; stroke: #0f172a; stroke-width: 1.5; stroke-linecap: square"/>
+   </g>
+   <g id="line2d_2">
+    <path d="M 80.700779 58.235844 
+L 154.835065 24.538442 
+" clip-path="url(#p36a944b1b4)" style="fill: none; stroke: #0f172a; stroke-width: 1.5; stroke-linecap: square"/>
+   </g>
+   <g id="line2d_3">
+    <path d="M 154.835065 24.538442 
+L 29.031429 24.538442 
+" clip-path="url(#p36a944b1b4)" style="fill: none; stroke: #0f172a; stroke-width: 1.5; stroke-linecap: square"/>
+   </g>
+   <g id="line2d_4">
+    <path d="M 29.031429 24.538442 
+L 29.031429 118.891169 
+" clip-path="url(#p36a944b1b4)" style="fill: none; stroke: #0f172a; stroke-width: 1.5; stroke-linecap: square"/>
+   </g>
+   <g id="line2d_5">
+    <path d="M 80.700779 58.235844 
+L 80.700779 152.588571 
+" clip-path="url(#p36a944b1b4)" style="fill: none; stroke: #0f172a; stroke-width: 1.5; stroke-linecap: square"/>
+   </g>
+   <g id="line2d_6">
+    <path d="M 154.835065 24.538442 
+L 154.835065 118.891169 
+" clip-path="url(#p36a944b1b4)" style="fill: none; stroke: #0f172a; stroke-width: 1.5; stroke-linecap: square"/>
+   </g>
+   <g id="line2d_7">
+    <path d="M 29.031429 118.891169 
+L 80.700779 152.588571 
+" clip-path="url(#p36a944b1b4)" style="fill: none; stroke: #0f172a; stroke-width: 1.5; stroke-linecap: square"/>
+   </g>
+   <g id="line2d_8">
+    <path d="M 80.700779 152.588571 
+L 154.835065 118.891169 
+" clip-path="url(#p36a944b1b4)" style="fill: none; stroke: #0f172a; stroke-width: 1.5; stroke-linecap: square"/>
+   </g>
+   <g id="line2d_9">
+    <path d="M 29.031429 118.891169 
+L 154.835065 118.891169 
+" clip-path="url(#p36a944b1b4)" style="fill: none; stroke-dasharray: 4.625,2; stroke-dashoffset: 0; stroke: #475569; stroke-width: 1.25"/>
+   </g>
+   <g id="text_1">
+    <!-- $A$ -->
+    <g transform="translate(16.170455 23.934775)">
+     <text>
+      <tspan x="0" y="-0.65625" style="font-style: italic; font-size: 12.5px; font-family: 'STIXGeneral'">A</tspan>
+     </text>
+    </g>
+   </g>
+   <g id="text_2">
+    <!-- $B$ -->
+    <g transform="translate(82.217364 71.111138)">
+     <text>
+      <tspan x="0" y="-0.84375" style="font-style: italic; font-size: 12.5px; font-family: 'STIXGeneral'">B</tspan>
+     </text>
+    </g>
+   </g>
+   <g id="text_3">
+    <!-- $C$ -->
+    <g transform="translate(158.734942 24.833372)">
+     <text>
+      <tspan x="0" y="-0.671875" style="font-style: italic; font-size: 12.5px; font-family: 'STIXGeneral'">C</tspan>
+     </text>
+    </g>
+   </g>
+   <g id="text_4">
+    <!-- $A'$ -->
+    <g transform="translate(12.18576 125.351285)">
+     <text>
+      <tspan x="0" y="-0.909375" style="font-style: italic; font-size: 12.5px; font-family: 'STIXGeneral'">A</tspan>
+      <tspan x="8.995965" y="-6.071875" style="font-size: 8.75px; font-family: 'STIXGeneral'">′</tspan>
+     </text>
+    </g>
+   </g>
+   <g id="text_5">
+    <!-- $B'$ -->
+    <g transform="translate(74.638279 168.483961)">
+     <text>
+      <tspan x="0" y="-0.909375" style="font-style: italic; font-size: 12.5px; font-family: 'STIXGeneral'">B</tspan>
+      <tspan x="8.95659" y="-6.071875" style="font-size: 8.75px; font-family: 'STIXGeneral'">′</tspan>
+     </text>
+    </g>
+   </g>
+   <g id="text_6">
+    <!-- $C'$ -->
+    <g transform="translate(157.383539 125.800584)">
+     <text>
+      <tspan x="0" y="-0.909375" style="font-style: italic; font-size: 12.5px; font-family: 'STIXGeneral'">C</tspan>
+      <tspan x="9.692681" y="-6.071875" style="font-size: 8.75px; font-family: 'STIXGeneral'">′</tspan>
+     </text>
+    </g>
+   </g>
+  </g>
+ </g>
+ <defs>
+  <clipPath id="p36a944b1b4">
+   <rect x="4.32" y="4.32" width="172.98" height="141.529091"/>
+  </clipPath>
+ </defs>
+</svg>
