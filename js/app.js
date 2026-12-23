@@ -233,16 +233,12 @@
     localStorage.setItem(GRADE_KEY, g);
     if ($("gradeSelect")) $("gradeSelect").value = g;
     document.querySelectorAll(".grade-pill").forEach((p) => p.classList.toggle("active", p.dataset.grade === g));
-    if ($("appTitleHeading")) $("appTitleHeading").textContent = `ÔN TẬP HK I • TOÁN ${g}`;
-    const brandPill = document.querySelector(".brand-pill");
-    if (brandPill) brandPill.textContent = `📐 HỆ THỐNG LUYỆN ĐỀ TOÁN ${g}`;
+    if ($("appTitleHeading")) $("appTitleHeading").textContent = CFG.appTitle || "LUYỆN ĐỀ TOÁN THPT";
     if ($("appSubtitleHeading")) {
-      $("appSubtitleHeading").textContent = g === "12"
-        ? "Cấu trúc chuẩn 90 phút • 24 Mã đề + Đề Sở GD&ĐT Hà Nội • Tự chấm & Lời giải chi tiết"
-        : `Luyện đề Toán Khối ${g} • Cấu trúc chuẩn 90 phút • Tự chấm & Lời giải chi tiết`;
+      $("appSubtitleHeading").textContent = `Toán Khối ${g} • Thi thử 90 phút • Tự chấm & Lời giải chi tiết`;
     }
     const topTitle = document.querySelector(".top-exam-title");
-    if (topTitle) topTitle.textContent = `LUYỆN ĐỀ HK I • TOÁN ${g}`;
+    if (topTitle) topTitle.textContent = `LUYỆN ĐỀ TOÁN THPT • KHỐI ${g}`;
     populateExamSelector();
   }
 

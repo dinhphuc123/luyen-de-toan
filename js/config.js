@@ -3,8 +3,8 @@
  * Bạn có thể tùy chỉnh thông tin, mật mã Admin và chế độ lưu trữ tại đây.
  */
 window.APP_CONFIG = {
-  appTitle: "ÔN TẬP HK I • TOÁN 12",
-  appSubtitle: "Cấu trúc chuẩn 90 phút • 24 Mã đề độc lập • Tự chấm & Lời giải chi tiết",
+  appTitle: "LUYỆN ĐỀ TOÁN THPT",
+  appSubtitle: "Khối 10 • 11 • 12 • Thi thử 90 phút • Tự chấm & Lời giải chi tiết",
   examDurationMinutes: 90,
 
   // Mật mã mở bảng Quản trị (Thống kê, Rubric, Xuất Excel) và xóa bản ghi
