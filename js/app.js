@@ -984,19 +984,8 @@
         await loadScriptOnce("https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js", () => Boolean(window.mammoth));
         const res = await window.mammoth.extractRawText({ arrayBuffer: await file.arrayBuffer() });
         rawText = res.value || "";
-      } else if (ext === "pdf") {
-        await loadScriptOnce("https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js", () => Boolean(window.pdfjsLib));
-        window.pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
-        const pdf = await window.pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
-        const pages = [];
-        for (let p = 1; p <= pdf.numPages; p++) {
-          const page = await pdf.getPage(p);
-          const content = await page.getTextContent();
-          pages.push(content.items.map(it => it.str).join(" "));
-        }
-        rawText = pages.join("\n");
       } else {
-        throw new Error("Chỉ hỗ trợ file .pdf, .docx hoặc .json.");
+        throw new Error("Chỉ hỗ trợ file Word (.docx) hoặc gói đề (.json).");
       }
 
       const items = parsePlainTextToItems(rawText);

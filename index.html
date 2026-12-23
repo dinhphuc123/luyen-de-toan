@@ -275,14 +275,14 @@
     </div>
   </div>
 
-  <!-- Modal Quản lý & Nhập Đề (PDF / DOCX / JSON 24 đề từ Python) -->
+  <!-- Modal Quản lý & Nhập Đề (DOCX / JSON 24 đề từ Python) -->
   <div class="modal" id="examManagerModal">
     <div class="modal-card wide">
       <div class="modal-header">
         <div>
-          <h3 class="modal-title">📚 Kho đề &amp; Nhập đề mới (PDF / DOCX / JSON 24 đề)</h3>
+          <h3 class="modal-title">📚 Kho đề &amp; Nhập đề mới (DOCX / JSON 24 đề)</h3>
           <div style="font-size:12.5px;color:var(--text-muted);margin-top:3px;">
-            Nhập trực tiếp file <b>.docx / .pdf</b> hoặc nạp file <b>.json</b> (24 mã đề số đẹp xuất từ <code>python scripts/exam_factory.py</code>)
+            Nhập trực tiếp file Word <b>.docx</b> hoặc nạp file <b>.json</b> (24 mã đề số đẹp xuất từ <code>python scripts/exam_factory.py</code>)
           </div>
         </div>
         <button type="button" class="btn" id="closeExamMgrBtn">Đóng</button>
@@ -295,8 +295,8 @@
             <input type="text" id="importBundleTitle" placeholder="VD: Đề thi thử Sở HN 2026" />
           </div>
           <div class="form-field" style="margin-bottom:0;">
-            <label for="importExamFile">Chọn file (.pdf, .docx, .json)</label>
-            <input type="file" id="importExamFile" accept=".pdf,.docx,.json"
+            <label for="importExamFile">Chọn file (.docx, .json)</label>
+            <input type="file" id="importExamFile" accept=".docx,.json"
               style="width:100%;padding:8px;background:var(--surface);border:1px solid var(--border);border-radius:10px;color:var(--text);" />
           </div>
         </div>
