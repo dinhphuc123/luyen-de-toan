@@ -1527,11 +1527,65 @@
     $("importExamFile").addEventListener("change", handleImportFileChange);
     $("saveImportedBundleBtn").onclick = async () => {
       if (!pendingImportedBundle) return;
-      const saved = await window.AppStorage.saveCustomBundle(pendingImportedBundle);
+      const btn = $("saveImportedBundleBtn");
+      const status = $("importPreviewStatus");
+      btn.disabled = true;
+
+      let toSave = pendingImportedBundle;
+      const want24 = Boolean($("autoGen24Toggle")?.checked) && (toSave.exams?.length === 1);
+
+      if (want24) {
+        const baseEx = toSave.exams[0];
+        const baseCode = 200 + (Math.floor(Date.now() / 1000) % 700);
+        status.textContent = "🐍 Đang gọi Python API sinh 24 mã đề thay số đẹp...";
+        try {
+          const resp = await fetch("/api/generate_24", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              title: toSave.title,
+              grade: toSave.grade,
+              baseCode,
+              count: 24,
+              hasPart4: baseEx.hasPart4,
+              maxScore: baseEx.maxScore,
+              items: baseEx.items
+            })
+          });
+          if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+          toSave = await resp.json();
+          status.textContent = `🐍 Python đã sinh xong 24 mã đề (${baseCode}–${baseCode + 23}). Đang lưu lên Supabase...`;
+        } catch (pyErr) {
+          // Dự phòng khi chạy cục bộ (không có Vercel Python API): tự tráo 24 mã đề trên trình duyệt
+          const exams24 = [];
+          for (let k = 0; k < 24; k++) {
+            const code = String(baseCode + k);
+            const items = baseEx.items.map((it) => {
+              const copy = JSON.parse(JSON.stringify(it));
+              if (copy.part === 1 && Array.isArray(copy.options) && copy.options.length === 4) {
+                const letters = ["A", "B", "C", "D"];
+                const ansIdx = Math.max(0, letters.indexOf(copy.answer));
+                const paired = copy.options.map((t, i) => ({ t, ok: i === ansIdx }));
+                for (let i = paired.length - 1; i > 0; i--) {
+                  const j = Math.floor(Math.random() * (i + 1));
+                  [paired[i], paired[j]] = [paired[j], paired[i]];
+                }
+                copy.options = paired.map((p) => p.t);
+                copy.answer = letters[paired.findIndex((p) => p.ok)];
+              }
+              return copy;
+            });
+            exams24.push({ ...baseEx, code, label: `📘 [Khối ${toSave.grade}] ${toSave.title} — Mã ${code}`, items });
+          }
+          toSave = { ...toSave, bundleId: `bundle_${toSave.grade}_${baseCode}_24`, title: `${toSave.title} (24 mã đề)`, count: 24, exams: exams24 };
+          status.textContent = `⚡ Đã sinh 24 mã đề dự phòng (offline). Đang lưu lên Supabase...`;
+        }
+      }
+
+      const saved = await window.AppStorage.saveCustomBundle(toSave);
       registerCustomBundles([saved]);
       renderCustomBundlesTable();
-      $("importPreviewStatus").textContent = `🎉 Đã lưu thành công "${saved.title}" vào kho đề!`;
-      $("saveImportedBundleBtn").disabled = true;
+      status.textContent = `🎉 Đã lưu thành công "${saved.title}" (${saved.count} mã đề) lên Supabase!`;
       pendingImportedBundle = null;
     };
     $("exportExcelBtn").onclick = exportExcel;
