@@ -55,42 +55,109 @@
     return window.ExamGenerator.getExamByIndex(Number(examKey) || 0);
   }
 
-  function populateExamSelector() {
-    const sel = $("examSelect");
-    if (!sel) return;
-    const grade = $("gradeSelect")?.value || "12";
-    sel.innerHTML = "";
+  function getBestScoreByCode() {
+    const map = {};
+    (window.AppStorage?.getRecords?.() || []).forEach((r) => {
+      const c = String(r.examCode || "");
+      const s = Number(r.score || 0);
+      if (!c) return;
+      if (map[c] === undefined || s > map[c]) map[c] = s;
+    });
+    return map;
+  }
 
+  function selectExamValue(val, labelText) {
+    if ($("examSelect")) $("examSelect").value = val;
+    if ($("selectedExamLabel")) $("selectedExamLabel").textContent = labelText || val;
+    document.querySelectorAll(".exam-card").forEach((c) => c.classList.toggle("active", c.dataset.val === val));
+    document.querySelectorAll(".exam-chip").forEach((c) => c.classList.toggle("active", c.dataset.val === val));
+  }
+
+  function closeExamPickerSheet() {
+    $("examPickerSheet")?.classList.remove("open");
+    $("examPickerBackdrop")?.classList.remove("open");
+  }
+
+  function populateExamSelector() {
+    const listEl = $("examCardsList");
+    const gridEl = $("examSheetGrid");
+    const open24Btn = $("openExamPickerSheetBtn");
+    if (!listEl) return;
+
+    const grade = $("gradeSelect")?.value || "12";
+    const bestScores = getBestScoreByCode();
     const customList = window.CUSTOM_EXAMS
       ? Object.values(window.CUSTOM_EXAMS).filter((ex) => String(ex.grade || "12") === grade)
       : [];
 
+    listEl.innerHTML = "";
+    const cards = [];
+
     if (grade === "12") {
-      const rnd = document.createElement("option");
-      rnd.value = "random";
-      rnd.textContent = "🎲 Ngẫu nhiên (1/24 đề Toán 12)";
-      sel.appendChild(rnd);
+      cards.push({
+        val: "random",
+        title: "🎲 Thi thử ngẫu nhiên (1/24 đề)",
+        meta: "21 câu • 7,0đ TN + 3,0đ Tự luận • 90 phút",
+        shortLabel: "Ngẫu nhiên (1/24 đề)",
+        doneScore: null
+      });
     }
 
     customList.forEach((ex) => {
-      const opt = document.createElement("option");
-      opt.value = ex.code;
-      opt.textContent = ex.label || `Mã đề ${ex.code}`;
-      sel.appendChild(opt);
+      const qCount = ex.items?.length || 0;
+      const scaleTxt = ex.maxScore === 10 ? "Thang 10,0đ" : "7,0đ TN + 3,0đ TL";
+      cards.push({
+        val: String(ex.code),
+        title: ex.label || `Mã đề ${ex.code}`,
+        meta: `${qCount} câu • ${scaleTxt} • 90 phút`,
+        shortLabel: `Mã đề ${ex.code}`,
+        doneScore: bestScores[String(ex.code)]
+      });
     });
 
-    if (grade === "12") {
-      for (let i = 0; i < (window.ExamGenerator?.TOTAL_EXAMS || 24); i++) {
-        const opt = document.createElement("option");
-        opt.value = String(i);
-        opt.textContent = `Mã đề ${101 + i}`;
-        sel.appendChild(opt);
+    if (!cards.length) {
+      listEl.innerHTML = `<div style="padding:12px;border-radius:11px;background:var(--surface-2);color:var(--text-muted);font-size:13px;text-align:center;">Chưa có đề Khối ${grade}. Admin vào ⚙️ → Kho đề để nhập file Word (.docx).</div>`;
+      if ($("examSelect")) $("examSelect").value = "";
+      if ($("selectedExamLabel")) $("selectedExamLabel").textContent = "Chưa có đề";
+    } else {
+      cards.forEach((c, idx) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "exam-card" + (idx === 0 ? " active" : "");
+        btn.dataset.val = c.val;
+        btn.innerHTML = `
+          <div>
+            <div class="exam-card-title">${escapeHtml(c.title)}</div>
+            <div class="exam-card-meta">${escapeHtml(c.meta)}</div>
+          </div>
+          ${c.doneScore !== undefined && c.doneScore !== null ? `<span class="exam-done-tag">✅ ${c.doneScore.toFixed(2)}đ</span>` : ""}
+        `;
+        btn.onclick = () => selectExamValue(c.val, c.shortLabel);
+        listEl.appendChild(btn);
+      });
+      selectExamValue(cards[0].val, cards[0].shortLabel);
+    }
+
+    // Lưới 24 mã đề (101 - 124) trong Bottom Sheet cho Khối 12
+    if (open24Btn && gridEl) {
+      open24Btn.style.display = grade === "12" ? "flex" : "none";
+      gridEl.innerHTML = "";
+      if (grade === "12") {
+        for (let i = 0; i < (window.ExamGenerator?.TOTAL_EXAMS || 24); i++) {
+          const code = String(101 + i);
+          const chip = document.createElement("button");
+          chip.type = "button";
+          chip.className = "exam-chip";
+          chip.dataset.val = String(i);
+          const sc = bestScores[code];
+          chip.innerHTML = `<span>Đề ${code}</span>${sc !== undefined ? `<small>✅ ${sc.toFixed(1)}đ</small>` : ""}`;
+          chip.onclick = () => {
+            selectExamValue(String(i), `Mã đề ${code}`);
+            closeExamPickerSheet();
+          };
+          gridEl.appendChild(chip);
+        }
       }
-    } else if (!customList.length) {
-      const emptyOpt = document.createElement("option");
-      emptyOpt.value = "";
-      emptyOpt.textContent = `Chưa có đề Khối ${grade} (Admin vào ⚙️ → Kho đề để nhập .docx)`;
-      sel.appendChild(emptyOpt);
     }
   }
 
@@ -1102,11 +1169,21 @@
 
     $("welcomeThemeBtn").onclick = toggleTheme;
     $("examThemeBtn").onclick = toggleTheme;
-    $("gradeSelect")?.addEventListener("change", () => {
-      const g = $("gradeSelect").value;
-      $("appTitleHeading").textContent = `ÔN TẬP HK I • TOÁN ${g}`;
-      populateExamSelector();
+    document.querySelectorAll(".grade-pill").forEach((pill) => {
+      pill.onclick = () => {
+        const g = pill.dataset.grade;
+        document.querySelectorAll(".grade-pill").forEach((p) => p.classList.toggle("active", p === pill));
+        if ($("gradeSelect")) $("gradeSelect").value = g;
+        $("appTitleHeading").textContent = `ÔN TẬP HK I • TOÁN ${g}`;
+        populateExamSelector();
+      };
     });
+    $("openExamPickerSheetBtn")?.addEventListener("click", () => {
+      $("examPickerSheet")?.classList.add("open");
+      $("examPickerBackdrop")?.classList.add("open");
+    });
+    $("closeExamPickerSheetBtn")?.addEventListener("click", closeExamPickerSheet);
+    $("examPickerBackdrop")?.addEventListener("click", closeExamPickerSheet);
     $("welcomeAdminBtn").onclick = openAdminFlow;
     $("examAdminBtn").onclick = openAdminFlow;
     $("startBtn").onclick = startNewExam;

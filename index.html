@@ -44,31 +44,40 @@
         </div>
       </div>
 
+      <!-- Chọn Khối lớp dạng Segmented Pill -->
       <div class="form-field">
-        <label for="studentName">👤 Họ và tên học sinh *</label>
-        <input type="text" id="studentName" placeholder="VD: Nguyễn Văn An" autocomplete="name" />
+        <label>🎓 Chọn Khối lớp</label>
+        <div class="grade-pills" id="gradePills">
+          <button type="button" class="grade-pill active" data-grade="12">Khối 12</button>
+          <button type="button" class="grade-pill" data-grade="11">Khối 11</button>
+          <button type="button" class="grade-pill" data-grade="10">Khối 10</button>
+        </div>
+        <input type="hidden" id="gradeSelect" value="12" />
       </div>
 
       <div class="form-row-2">
         <div class="form-field">
-          <label for="studentClass">🏫 Lớp *</label>
-          <input type="text" id="studentClass" placeholder="VD: 10A1, 11A2, 12A1" />
+          <label for="studentName">👤 Họ và tên *</label>
+          <input type="text" id="studentName" placeholder="VD: Nguyễn Văn An" autocomplete="name" />
         </div>
         <div class="form-field">
-          <label for="gradeSelect">🎓 Khối lớp</label>
-          <select id="gradeSelect">
-            <option value="12">Khối 12</option>
-            <option value="11">Khối 11</option>
-            <option value="10">Khối 10</option>
-          </select>
+          <label for="studentClass">🏫 Lớp *</label>
+          <input type="text" id="studentClass" placeholder="VD: 12A1" />
         </div>
       </div>
 
+      <!-- Chọn đề thi chuyên nghiệp cho điện thoại -->
       <div class="form-field">
-        <label for="examSelect">📄 Chọn mã đề</label>
-        <select id="examSelect">
-          <option value="random">🎲 Ngẫu nhiên (1/24 đề)</option>
-        </select>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+          <label style="margin:0;">📄 Chọn đề thi</label>
+          <span id="selectedExamLabel" style="font-size:12px;font-weight:700;color:var(--accent-bright);">Ngẫu nhiên (1/24 đề)</span>
+        </div>
+        <input type="hidden" id="examSelect" value="random" />
+        <div class="exam-cards-list" id="examCardsList"></div>
+        <button type="button" class="open-24-btn" id="openExamPickerSheetBtn">
+          <span>📂 Chọn đích danh từ 24 mã đề (101 – 124)</span>
+          <span>›</span>
+        </button>
       </div>
 
       <label class="toggle-option" for="antiCheatToggle">
@@ -336,6 +345,17 @@
         </table>
       </div>
     </div>
+  </div>
+
+  <!-- Bottom Sheet chọn nhanh 24 mã đề (101 - 124) -->
+  <div class="sheet-backdrop" id="examPickerBackdrop"></div>
+  <div class="exam-picker-sheet" id="examPickerSheet">
+    <div class="sheet-handle" style="display:block;"></div>
+    <div class="sidebar-title" style="margin-bottom:10px;">
+      <span>📂 Chọn mã đề (101 – 124)</span>
+      <button type="button" class="sheet-close-btn" style="display:inline-flex;" id="closeExamPickerSheetBtn" aria-label="Đóng">✕</button>
+    </div>
+    <div class="exam-sheet-grid" id="examSheetGrid"></div>
   </div>
 
   <!-- Scripts -->
