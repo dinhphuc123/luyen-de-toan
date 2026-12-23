@@ -829,29 +829,96 @@
   }
 
   function parsePlainTextToItems(rawText) {
-    const text = String(rawText || "").replace(/\r\n/g, "\n");
+    const text = String(rawText || "")
+      .normalize("NFC")
+      .replace(/\u00a0/g, " ")
+      .replace(/\r\n/g, "\n")
+      .replace(/[ \t]+/g, " ");
+
+    if (text.trim().length < 20) {
+      throw new Error("Không đọc được chữ từ file (có thể đây là file PDF dạng ảnh scan). Hãy dùng file Word (.docx) hoặc PDF có lớp chữ gốc.");
+    }
+
     const items = [];
-    const blocks = text.split(/(?=Câu\s+\d+\s*[\.\:])/g);
-    blocks.forEach((blk) => {
-      const m = blk.match(/^Câu\s+(\d+)\s*[\.\:]\s*([\s\S]+)/);
-      if (!m) return;
-      const qNum = Number(m[1]);
-      const body = m[2].trim();
-      const opts = body.split(/(?:\s|^)(?=[A-D]\.\s)/);
-      if (opts.length >= 5) {
+    // Xác định các mốc PHẦN I, II, III, IV (không phân biệt hoa/thường)
+    const partRegex = /PH[ẦA]N\s+(IV|III|II|I)\b/gi;
+    const partMarkers = [];
+    let pm;
+    while ((pm = partRegex.exec(text)) !== null) {
+      const rom = pm[1].toUpperCase();
+      partMarkers.push({ pos: pm.index, part: { I: 1, II: 2, III: 3, IV: 4 }[rom] || 1 });
+    }
+
+    const getPartAt = (idx) => {
+      let p = 1;
+      for (const m of partMarkers) {
+        if (m.pos <= idx) p = m.part;
+      }
+      return p;
+    };
+
+    const qRegex = /(?:^|[\n\s])((?:Câu|Bài)\s*0*(\d+)\s*[\.\:\)\-])\s*/gi;
+    const matches = [];
+    let qm;
+    while ((qm = qRegex.exec(text)) !== null) {
+      matches.push({ start: qm.index, bodyStart: qm.index + qm[0].length, qNum: Number(qm[2]) });
+    }
+
+    for (let i = 0; i < matches.length; i++) {
+      const cur = matches[i];
+      const end = i + 1 < matches.length ? matches[i + 1].start : text.length;
+      const body = text.slice(cur.bodyStart, end).trim();
+      if (!body) continue;
+
+      const part = getPartAt(cur.start);
+      const qNum = cur.qNum;
+
+      if (part === 1) {
+        const opts = body.split(/(?:\s|^)(?=[A-D][\.\)]\s*)/);
+        if (opts.length >= 5) {
+          items.push({
+            id: `p1_${qNum}_${i}`, part: 1, qNum, level: "Trắc nghiệm", topic: "Toán 12",
+            text: opts[0].trim(),
+            options: opts.slice(1, 5).map((o) => o.replace(/^[A-D][\.\)]\s*/, "").trim()),
+            answer: "A", solution: ""
+          });
+        } else {
+          items.push({
+            id: `p1_${qNum}_${i}`, part: 1, qNum, level: "Trắc nghiệm", topic: "Toán 12",
+            text: body, options: ["A", "B", "C", "D"], answer: "A", solution: ""
+          });
+        }
+      } else if (part === 2) {
+        const stParts = body.split(/(?:\s|^)(?=[a-d]\)\s*)/);
+        if (stParts.length >= 5) {
+          const letters = ["a", "b", "c", "d"];
+          items.push({
+            id: `p2_${qNum}_${i}`, part: 2, qNum, level: "Đúng / Sai", topic: "Toán 12",
+            text: stParts[0].trim(),
+            statements: stParts.slice(1, 5).map((s, idx) => ({
+              letter: letters[idx],
+              text: s.replace(/^[a-d]\)\s*/, "").trim()
+            })),
+            answer: ["Đ", "Đ", "S", "S"], solution: ""
+          });
+        } else {
+          items.push({
+            id: `p3_${qNum}_${i}`, part: 3, qNum, level: "Trả lời ngắn", topic: "Toán 12",
+            text: body, answer: "0", solution: ""
+          });
+        }
+      } else if (part === 3) {
         items.push({
-          id: `p1_${qNum}`, part: 1, qNum, level: "Trắc nghiệm", topic: "Toán 12",
-          text: opts[0].trim(),
-          options: opts.slice(1, 5).map(o => o.replace(/^[A-D]\.\s*/, "").trim()),
-          answer: "A", solution: ""
+          id: `p3_${qNum}_${i}`, part: 3, qNum, level: "Trả lời ngắn", topic: "Toán 12",
+          text: body, answer: "0", solution: ""
         });
       } else {
         items.push({
-          id: `p3_${qNum}`, part: 3, qNum, level: "Trả lời ngắn", topic: "Toán 12",
-          text: body, answer: "0", solution: ""
+          id: `p4_${qNum}_${i}`, part: 4, qNum, level: "Tự luận", topic: "Toán 12",
+          text: `<b>Câu ${qNum}:</b> ${body}`, solution: ""
         });
       }
-    });
+    }
     return items;
   }
 
