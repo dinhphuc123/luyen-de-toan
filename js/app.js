@@ -1275,6 +1275,12 @@
       const rows = Array.from(node.childNodes).filter((c) => (c.localName || "").toLowerCase() === "e").map(ommlNodeToLatex);
       return rows.join(" \\\\ ");
     }
+    if (tag === "m") {
+      const rows = Array.from(node.childNodes)
+        .filter((c) => (c.localName || "").toLowerCase() === "mr")
+        .map((mr) => Array.from(mr.childNodes).filter((c) => (c.localName || "").toLowerCase() === "e").map(ommlNodeToLatex).join(" & "));
+      return rows.join(" \\\\ ");
+    }
     if (tag === "rpr" || tag === "fpr" || tag === "dpr" || tag === "accpr" || tag === "radpr" || tag === "ctrlpr") {
       return "";
     }
