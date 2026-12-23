@@ -144,12 +144,17 @@
         </article>
       </div>
 
-      <!-- CỘT PHẢI: PHIẾU TRẢ LỜI / BẢN ĐỒ CÂU HỎI -->
-      <aside class="exam-sidebar">
+      <!-- CỘT PHẢI: PHIẾU TRẢ LỜI (SIDEBAR TRÊN DESKTOP / BOTTOM SHEET TRÊN MOBILE) -->
+      <div class="sheet-backdrop" id="sheetBackdrop"></div>
+      <aside class="exam-sidebar" id="examSidebar">
         <div class="sidebar-card">
+          <div class="sheet-handle"></div>
           <div class="sidebar-title">
             <span>📋 Phiếu trả lời</span>
-            <button type="button" class="btn-chip" id="wrongFilterBtn" style="display:none;">Chỉ câu sai</button>
+            <div style="display:flex;gap:6px;align-items:center;">
+              <button type="button" class="btn-chip" id="wrongFilterBtn" style="display:none;">Chỉ câu sai</button>
+              <button type="button" class="sheet-close-btn" id="closeSheetBtn" aria-label="Đóng">✕</button>
+            </div>
           </div>
           <div class="q-footer-dots" id="qFooterDots"></div>
           <div class="sidebar-legend">
@@ -168,7 +173,9 @@
   <!-- 4. THANH ĐIỀU HƯỚNG DƯỚI CÙNG -->
   <footer class="bottom-dock" id="bottomDock">
     <button type="button" class="btn" id="prevBtn">◀ Câu trước</button>
-    <div class="dock-counter" id="dockCounter">1 / 21</div>
+    <button type="button" class="dock-counter-btn" id="openSheetBtn" title="Mở Phiếu trả lời">
+      📋 <span id="dockCounter">1 / 21</span>
+    </button>
     <button type="button" class="btn btn-primary" id="nextBtn">Câu sau ▶</button>
   </footer>
 

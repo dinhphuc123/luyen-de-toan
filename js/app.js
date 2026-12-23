@@ -479,6 +479,7 @@
       }
       btn.onclick = () => {
         currentIndex = idx;
+        closeQuestionSheet();
         renderCurrentQuestion();
       };
       wrap.appendChild(btn);
@@ -857,6 +858,39 @@
 
     $("prevBtn").onclick = () => { if (currentIndex > 0) { currentIndex--; renderCurrentQuestion(); } };
     $("nextBtn").onclick = () => { if (currentIndex < examItems.length - 1) { currentIndex++; renderCurrentQuestion(); } };
+
+    // Bottom Sheet Phiếu trả lời trên Mobile
+    window.closeQuestionSheet = function () {
+      $("examSidebar")?.classList.remove("open");
+      $("sheetBackdrop")?.classList.remove("open");
+    };
+    $("openSheetBtn").onclick = () => {
+      if (window.innerWidth <= 920) {
+        $("examSidebar")?.classList.add("open");
+        $("sheetBackdrop")?.classList.add("open");
+      }
+    };
+    $("closeSheetBtn").onclick = closeQuestionSheet;
+    $("sheetBackdrop").onclick = closeQuestionSheet;
+
+    // Vuốt trái / phải trên điện thoại để chuyển câu (bỏ qua khi đang cuộn bảng biểu / BBT)
+    let touchStartX = 0, touchStartY = 0, ignoreSwipe = false;
+    const stageEl = $("questionStage");
+    stageEl.addEventListener("touchstart", (e) => {
+      if (!isStarted || e.touches.length !== 1) return;
+      ignoreSwipe = Boolean(e.target.closest(".table-center-row, .bbt-center-row, input, textarea"));
+      touchStartX = e.touches[0].clientX;
+      touchStartY = e.touches[0].clientY;
+    }, { passive: true });
+    stageEl.addEventListener("touchend", (e) => {
+      if (!isStarted || ignoreSwipe || e.changedTouches.length !== 1) return;
+      const dx = e.changedTouches[0].clientX - touchStartX;
+      const dy = e.changedTouches[0].clientY - touchStartY;
+      if (Math.abs(dx) > 65 && Math.abs(dx) > Math.abs(dy) * 1.6) {
+        if (dx < 0 && currentIndex < examItems.length - 1) { currentIndex++; renderCurrentQuestion(); }
+        else if (dx > 0 && currentIndex > 0) { currentIndex--; renderCurrentQuestion(); }
+      }
+    }, { passive: true });
 
     document.querySelectorAll(".part-tab").forEach((btn) => {
       btn.onclick = () => {

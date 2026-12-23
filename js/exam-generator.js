@@ -77,7 +77,7 @@ function getExamByIndex(k) {
   const x1 = -3 + (k % 3), x2 = 1 + (k % 4);
   const y1 = (k % 2 === 0) ? (3 + (k % 5)) : (-4 - (k % 4)), y2 = (k % 2 === 0) ? (-2 - (k % 4)) : (2 + (k % 5));
   const aPos = (k % 2 === 0), askInc = (k % 3 !== 0);
-  const bbtSvg = createCubicBBT_SVG({ x1, x2, y1, y2, aPositive: aPos });
+  const bbtSvg = `<div class="bbt-center-row"><div class="bbt-wrapper"><img src="assets/img/bbt/bbt_${code}.svg" alt="Bảng biến thiên đề ${code}" class="sgk-bbt-img" loading="lazy" /></div></div>`;
   let c1Correct, c1Dis, c1Sol;
   if (askInc) {
     if (aPos) { c1Correct = `$(${x2}; +\\infty)$`; c1Dis = [`$(${x1}; ${x2})$`, `$(${y2}; ${y1})$`, `$(-\\infty; ${x2})$`]; c1Sol = `Dựa vào bảng biến thiên, trên khoảng $(${x2}; +\\infty)$ ta có $f'(x) > 0$ nên hàm số đồng biến trên khoảng $(${x2}; +\\infty)$.`; }

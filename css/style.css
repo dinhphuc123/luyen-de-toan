@@ -571,13 +571,24 @@ body {
 }
 
 .q-figure-area,
-.bbt-center-row,
-.table-center-row {
+.bbt-center-row {
   display: flex;
   flex-direction: column;
   align-items: center;
   margin: 14px 0;
+  max-width: 100%;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.table-center-row {
+  display: block;
+  width: 100%;
+  margin: 14px 0;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border-radius: 10px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
 }
 .bbt-wrapper,
 .q-figure-box {
@@ -594,6 +605,12 @@ body {
   height: auto;
   max-height: 270px;
 }
+.sgk-bbt-img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  min-width: 320px;
+}
 .q-figure-caption {
   font-size: 12.5px;
   color: var(--text-muted);
@@ -602,6 +619,8 @@ body {
 }
 
 .sgk-table {
+  width: 100%;
+  min-width: max-content;
   border-collapse: collapse;
   background: #ffffff;
   color: #0f172a;
@@ -610,11 +629,20 @@ body {
 }
 .sgk-table th,
 .sgk-table td {
-  border: 1px solid #475569;
-  padding: 8px 12px;
+  border: 1px solid #94a3b8;
+  padding: 9px 13px;
   text-align: center;
+  white-space: nowrap;
 }
-.sgk-table th { background: #e2e8f0; font-weight: 700; }
+.sgk-table th {
+  background: #e2e8f0;
+  color: #0f172a;
+  font-weight: 700;
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  box-shadow: 2px 0 4px rgba(15, 23, 42, 0.08);
+}
 
 /* Phần I */
 .stage-options-p1 {
@@ -823,7 +851,32 @@ body {
   justify-content: space-between;
   gap: 12px;
 }
-.dock-counter { font-weight: 800; font-size: 14.5px; color: var(--timer-color); }
+.dock-counter-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1.5px solid var(--border-strong);
+  background: var(--surface-2);
+  color: var(--timer-color);
+  font-family: inherit;
+  font-weight: 800;
+  font-size: 14px;
+  cursor: pointer;
+}
+.sheet-backdrop {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 340;
+  background: rgba(0, 0, 0, 0.58);
+  backdrop-filter: blur(2px);
+}
+.sheet-handle,
+.sheet-close-btn {
+  display: none;
+}
 
 /* =========================================================================
    5. MODALS & ADMIN KPI / FILTERS
@@ -905,17 +958,64 @@ body {
 .rubric-cd { background: rgba(239, 68, 68, 0.2); color: #ef4444; }
 
 /* =========================================================================
-   RESPONSIVE
+   RESPONSIVE (MOBILE-FIRST BOTTOM SHEET & COMPACT HEADER)
    ========================================================================= */
 @media (max-width: 920px) {
   .workspace-grid {
     grid-template-columns: 1fr;
   }
   .exam-sidebar {
-    position: static;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    top: auto;
+    z-index: 360;
+    transform: translateY(105%);
+    transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    padding: 0;
+  }
+  .exam-sidebar.open {
+    transform: translateY(0);
+  }
+  .sheet-backdrop.open {
+    display: block;
+  }
+  .exam-sidebar .sidebar-card {
+    border-radius: 22px 22px 0 0;
+    border-bottom: none;
+    max-height: 72vh;
+    overflow-y: auto;
+    padding: 12px 16px 24px;
+  }
+  .sheet-handle {
+    display: block;
+    width: 42px;
+    height: 4px;
+    border-radius: 999px;
+    background: var(--border-strong);
+    margin: 0 auto 12px;
+  }
+  .sheet-close-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    border: 1px solid var(--border-strong);
+    background: var(--surface-2);
+    color: var(--text);
+    font-size: 14px;
+    cursor: pointer;
   }
   .q-footer-dots {
-    grid-template-columns: repeat(auto-fill, minmax(46px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(52px, 1fr));
+    gap: 8px;
+  }
+  .dot-btn {
+    height: 42px;
+    font-size: 13px;
   }
   .shortcut-hint { display: none; }
 }
@@ -929,12 +1029,47 @@ body {
     padding: 20px 16px 18px;
     max-width: 100%;
   }
+  .top-control-bar {
+    padding: 8px 10px;
+    gap: 6px;
+  }
+  .top-left-info {
+    display: none;
+  }
+  .top-right-controls {
+    width: 100%;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .pill-badge {
+    padding: 5px 9px;
+    font-size: 12px;
+  }
+  .exam-workspace {
+    padding: 10px 10px 84px;
+    gap: 10px;
+  }
   .form-row-2,
   .stage-options-p1,
   .kpi-grid {
     grid-template-columns: 1fr;
   }
+  .stage-opt-card {
+    min-height: 54px;
+    padding: 14px 14px;
+  }
+  .p2-btn {
+    min-height: 42px;
+    padding: 8px 18px;
+  }
+  .bottom-dock {
+    padding: 9px 12px;
+  }
+  .bottom-dock .btn {
+    padding: 9px 12px;
+    font-size: 13px;
+  }
   .login-hints { grid-template-columns: repeat(2, 1fr); }
   .p2-row { flex-direction: column; align-items: flex-start; }
-  .question-stage { padding: 16px 14px; }
+  .question-stage { padding: 15px 13px; }
 }

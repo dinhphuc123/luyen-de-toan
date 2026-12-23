@@ -13,41 +13,8 @@
   const svgP3C1 = figImg("p3_c1.svg", "Đồ thị hàm số y = (x² - x + m)/(x + n)");
   const svgP3C5 = figImg("p3_c5.svg", "Mô hình khung khối chóp cụt tứ giác đều");
 
-  // --- SVG 2: Phần I Câu 5 (BBT có TCĐ x=-1, CĐ (-3;-5), CT (1;3)) ---
-  const svgP1C5 = `<div class="bbt-center-row"><div class="bbt-wrapper"><svg width="470" height="164" viewBox="0 0 470 164" xmlns="http://www.w3.org/2000/svg">
-    <defs><marker id="bbtH5" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#1d4ed8"/></marker></defs>
-    <rect x="2" y="2" width="466" height="160" rx="4" fill="#ffffff" stroke="#1e293b" stroke-width="1.5"/>
-    <rect x="3" y="3" width="52" height="158" fill="#f1f5f9"/>
-    <line x1="55" y1="2" x2="55" y2="162" stroke="#1e293b" stroke-width="1.5"/>
-    <line x1="2" y1="36" x2="468" y2="36" stroke="#1e293b" stroke-width="1.3"/>
-    <line x1="2" y1="72" x2="468" y2="72" stroke="#1e293b" stroke-width="1.3"/>
-    <text x="28" y="24" text-anchor="middle" font-family="Times New Roman, serif" font-style="italic" font-size="18" font-weight="bold" fill="#0f172a">x</text>
-    <text x="28" y="60" text-anchor="middle" font-family="Times New Roman, serif" font-style="italic" font-size="18" font-weight="bold" fill="#0f172a">f'(x)</text>
-    <text x="28" y="122" text-anchor="middle" font-family="Times New Roman, serif" font-style="italic" font-size="18" font-weight="bold" fill="#0f172a">f(x)</text>
-    <text x="78" y="24" text-anchor="middle" font-family="Times New Roman, serif" font-size="16" fill="#0f172a">−∞</text>
-    <text x="155" y="24" text-anchor="middle" font-family="Times New Roman, serif" font-size="16" font-weight="bold" fill="#0f172a">−3</text>
-    <text x="255" y="24" text-anchor="middle" font-family="Times New Roman, serif" font-size="16" font-weight="bold" fill="#0f172a">−1</text>
-    <text x="355" y="24" text-anchor="middle" font-family="Times New Roman, serif" font-size="16" font-weight="bold" fill="#0f172a">1</text>
-    <text x="444" y="24" text-anchor="middle" font-family="Times New Roman, serif" font-size="16" fill="#0f172a">+∞</text>
-    <line x1="252" y1="36" x2="252" y2="162" stroke="#0f172a" stroke-width="1.3"/>
-    <line x1="258" y1="36" x2="258" y2="162" stroke="#0f172a" stroke-width="1.3"/>
-    <text x="116" y="60" text-anchor="middle" font-family="Times New Roman, serif" font-size="18" font-weight="bold" fill="#dc2626">+</text>
-    <text x="155" y="60" text-anchor="middle" font-family="Times New Roman, serif" font-size="16" fill="#0f172a">0</text>
-    <text x="204" y="60" text-anchor="middle" font-family="Times New Roman, serif" font-size="18" font-weight="bold" fill="#2563eb">−</text>
-    <text x="306" y="60" text-anchor="middle" font-family="Times New Roman, serif" font-size="18" font-weight="bold" fill="#2563eb">−</text>
-    <text x="355" y="60" text-anchor="middle" font-family="Times New Roman, serif" font-size="16" fill="#0f172a">0</text>
-    <text x="404" y="60" text-anchor="middle" font-family="Times New Roman, serif" font-size="18" font-weight="bold" fill="#dc2626">+</text>
-    <text x="78" y="150" text-anchor="middle" font-family="Times New Roman, serif" font-size="16" fill="#0f172a">−∞</text>
-    <text x="155" y="92" text-anchor="middle" font-family="Times New Roman, serif" font-size="16" font-weight="bold" fill="#b91c1c">−5</text>
-    <text x="234" y="150" text-anchor="middle" font-family="Times New Roman, serif" font-size="16" fill="#0f172a">−∞</text>
-    <text x="276" y="92" text-anchor="middle" font-family="Times New Roman, serif" font-size="16" fill="#0f172a">+∞</text>
-    <text x="355" y="150" text-anchor="middle" font-family="Times New Roman, serif" font-size="16" font-weight="bold" fill="#1d4ed8">3</text>
-    <text x="444" y="92" text-anchor="middle" font-family="Times New Roman, serif" font-size="16" fill="#0f172a">+∞</text>
-    <line x1="92" y1="142" x2="142" y2="98" stroke="#1d4ed8" stroke-width="1.6" marker-end="url(#bbtH5)"/>
-    <line x1="168" y1="98" x2="220" y2="142" stroke="#1d4ed8" stroke-width="1.6" marker-end="url(#bbtH5)"/>
-    <line x1="288" y1="98" x2="342" y2="142" stroke="#1d4ed8" stroke-width="1.6" marker-end="url(#bbtH5)"/>
-    <line x1="368" y1="142" x2="428" y2="98" stroke="#1d4ed8" stroke-width="1.6" marker-end="url(#bbtH5)"/>
-  </svg></div></div>`;
+  // --- SVG 2: Phần I Câu 5 (BBT biên dịch từ LaTeX tkz-tab) ---
+  const svgP1C5 = `<div class="bbt-center-row"><div class="bbt-wrapper"><img src="assets/img/1218/p1_c5_bbt.svg" alt="Bảng biến thiên hàm số y = f(x)" class="sgk-bbt-img" loading="lazy" /></div></div>`;
 
 
 
