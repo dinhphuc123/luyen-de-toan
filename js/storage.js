@@ -242,6 +242,31 @@
 
   async function loadCustomBundles() {
     const mode = cfg().storageMode || "local";
+    if (mode === "supabase" && cfg().supabase?.url && cfg().supabase?.anonKey) {
+      const sb = cfg().supabase;
+      const tbl = sb.examsTable || "toan12_custom_exams";
+      try {
+        const res = await fetch(`${sb.url.replace(/\/$/, "")}/rest/v1/${tbl}?select=*&order=created_at.desc`, {
+          headers: { apikey: sb.anonKey, Authorization: `Bearer ${sb.anonKey}` }
+        });
+        if (res.ok) {
+          const rows = await res.json();
+          bundlesCache = (rows || []).map((r) => ({
+            bundleId: r.bundle_id,
+            title: r.title,
+            grade: String(r.grade || "12"),
+            count: Number(r.count || 1),
+            maxScore: Number(r.max_score || 10),
+            exams: Array.isArray(r.exams) ? r.exams : [],
+            createdAt: Number(r.created_at || Date.now())
+          }));
+          writeLocalBundles(bundlesCache);
+          return bundlesCache;
+        }
+      } catch (e) {
+        console.warn("Không đọc được kho đề từ Supabase, dùng cục bộ:", e);
+      }
+    }
     if (mode === "firebase" && fbState.ready) {
       try {
         const { collection } = await import("https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js");
@@ -270,7 +295,33 @@
       createdAt: Date.now()
     };
     const mode = cfg().storageMode || "local";
-    if (mode === "firebase" && fbState.ready) {
+    if (mode === "supabase" && cfg().supabase?.url && cfg().supabase?.anonKey) {
+      const sb = cfg().supabase;
+      const tbl = sb.examsTable || "toan12_custom_exams";
+      try {
+        const res = await fetch(`${sb.url.replace(/\/$/, "")}/rest/v1/${tbl}`, {
+          method: "POST",
+          headers: {
+            apikey: sb.anonKey,
+            Authorization: `Bearer ${sb.anonKey}`,
+            "Content-Type": "application/json",
+            Prefer: "return=minimal"
+          },
+          body: JSON.stringify({
+            bundle_id: clean.bundleId,
+            title: clean.title,
+            grade: clean.grade,
+            count: clean.count,
+            max_score: clean.maxScore,
+            exams: clean.exams,
+            created_at: clean.createdAt
+          })
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      } catch (e) {
+        console.warn("Lỗi lưu kho đề lên Supabase (vẫn lưu cục bộ):", e);
+      }
+    } else if (mode === "firebase" && fbState.ready) {
       try {
         const { collection } = await import("https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js");
         const docRef = await fbState.addDoc(collection(fbState.db, "toan12_custom_exams"), clean);
@@ -287,13 +338,23 @@
   async function deleteCustomBundle(bundleId) {
     const target = bundlesCache.find(b => b.bundleId === bundleId);
     const mode = cfg().storageMode || "local";
-    if (mode === "firebase" && fbState.ready && target?.docId) {
+    if (mode === "supabase" && cfg().supabase?.url && cfg().supabase?.anonKey) {
+      const sb = cfg().supabase;
+      const tbl = sb.examsTable || "toan12_custom_exams";
+      try {
+        await fetch(`${sb.url.replace(/\/$/, "")}/rest/v1/${tbl}?bundle_id=eq.${encodeURIComponent(bundleId)}`, {
+          method: "DELETE",
+          headers: { apikey: sb.anonKey, Authorization: `Bearer ${sb.anonKey}` }
+        });
+      } catch (e) { console.warn("Lỗi xóa kho đề trên Supabase:", e); }
+    } else if (mode === "firebase" && fbState.ready && target?.docId) {
       try {
         await fbState.deleteDoc(fbState.doc(fbState.db, "toan12_custom_exams", target.docId));
       } catch (e) { console.warn("Lỗi xóa kho đề trên Firebase:", e); }
     }
     bundlesCache = bundlesCache.filter(b => b.bundleId !== bundleId);
     writeLocalBundles(bundlesCache);
+    return target;
   }
 
   function getCustomBundles() {

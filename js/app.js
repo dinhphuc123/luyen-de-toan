@@ -833,10 +833,11 @@
     const map = new Map();
     records.forEach((r) => {
       const key = `${r.name.toLowerCase()}__${r.className.toLowerCase()}`;
-      if (!map.has(key)) map.set(key, { name: r.name, className: r.className, attempts: [], exams: new Set() });
+      if (!map.has(key)) map.set(key, { name: r.name, className: r.className, attempts: [], exams: new Set(), maxScale: 7 });
       const st = map.get(key);
       st.attempts.push(Number(r.score));
       st.exams.add(r.examCode);
+      if (Number(r.score) > 7 || (window.CUSTOM_EXAMS?.[r.examCode]?.maxScore === 10)) st.maxScale = 10;
     });
 
     const body = $("rubricBody");
@@ -848,8 +849,8 @@
         const avg = (st.attempts.reduce((a, b) => a + b, 0) / st.attempts.length).toFixed(2);
         const max = Math.max(...st.attempts).toFixed(2);
         const delta = st.attempts.length > 1 ? (st.attempts[st.attempts.length - 1] - st.attempts[0]).toFixed(2) : "0.00";
-        const numAvg = Number(avg);
-        const badge = numAvg >= 6 ? ["Xuất sắc", "rubric-xs"] : numAvg >= 5 ? ["Khá", "rubric-k"] : numAvg >= 3.5 ? ["Đạt", "rubric-d"] : ["Cần cố gắng", "rubric-cd"];
+        const pct = Number(avg) / (st.maxScale || 7);
+        const badge = pct >= 0.85 ? ["Xuất sắc", "rubric-xs"] : pct >= 0.7 ? ["Khá", "rubric-k"] : pct >= 0.5 ? ["Đạt", "rubric-d"] : ["Cần cố gắng", "rubric-cd"];
         return `
           <tr>
             <td><b>${escapeHtml(st.name)}</b></td>
@@ -1081,7 +1082,10 @@
     `).join("");
     body.querySelectorAll("[data-del-bundle]").forEach((btn) => {
       btn.onclick = async () => {
-        await window.AppStorage.deleteCustomBundle(btn.dataset.delBundle);
+        const removed = await window.AppStorage.deleteCustomBundle(btn.dataset.delBundle);
+        if (removed?.exams && window.CUSTOM_EXAMS) {
+          removed.exams.forEach((ex) => { delete window.CUSTOM_EXAMS[String(ex.code)]; });
+        }
         renderCustomBundlesTable();
         populateExamSelector();
       };
@@ -1095,6 +1099,32 @@
     $("saveImportedBundleBtn").disabled = true;
     renderCustomBundlesTable();
     $("examManagerModal").style.display = "flex";
+  }
+
+  // Nén ảnh base64 trong file .docx (max 800px, JPEG 0.78) để lưu Supabase nhẹ và tải nhanh trên 4G
+  async function compressDocxHtmlImages(html) {
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    const imgs = Array.from(doc.querySelectorAll("img[src^='data:image/']"));
+    await Promise.all(imgs.map((img) => new Promise((resolve) => {
+      const i = new Image();
+      i.onload = () => {
+        const maxW = 800;
+        const scale = i.width > maxW ? maxW / i.width : 1;
+        const c = document.createElement("canvas");
+        c.width = Math.round(i.width * scale);
+        c.height = Math.round(i.height * scale);
+        const ctx = c.getContext("2d");
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, c.width, c.height);
+        ctx.drawImage(i, 0, 0, c.width, c.height);
+        img.src = c.toDataURL("image/jpeg", 0.78);
+        img.classList.add("sgk-fig-img");
+        resolve();
+      };
+      i.onerror = resolve;
+      i.src = img.src;
+    })));
+    return doc.body.innerHTML;
   }
 
   async function handleImportFileChange(e) {
@@ -1124,9 +1154,10 @@
       if (ext === "docx") {
         await loadScriptOnce("https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js", () => Boolean(window.mammoth));
         const res = await window.mammoth.convertToHtml({ arrayBuffer: await file.arrayBuffer() });
-        const parsed = parseOlmDocxHtml(res.value || "");
+        const compressedHtml = await compressDocxHtmlImages(res.value || "");
+        const parsed = parseOlmDocxHtml(compressedHtml);
         if (!parsed.items.length) throw new Error("Không tìm thấy cấu trúc 'Câu 1.' trong file Word (.docx).");
-        const code = String(500 + Math.floor(Math.random() * 400));
+        const code = String(Date.now()).slice(-4);
         pendingImportedBundle = {
           bundleId: "bundle_" + Date.now(),
           title: defaultTitle,

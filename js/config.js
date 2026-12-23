@@ -18,13 +18,15 @@ window.APP_CONFIG = {
    * - "supabase": Đồng bộ đám mây qua Supabase của riêng bạn (điền thông tin bên dưới)
    * - "firebase": Đồng bộ đám mây qua Firebase Firestore của riêng bạn (điền thông tin bên dưới)
    */
-  storageMode: "firebase",
+  storageMode: "supabase",
 
-  // Cấu hình Supabase (chỉ dùng khi storageMode === "supabase")
+  // Cấu hình Supabase (lưu kết quả thi + kho đề nhiều ảnh không giới hạn 1MB)
+  // Điền URL và Anon Key từ Supabase -> Project Settings -> API
   supabase: {
-    url: "",       // VD: "https://xxxx.supabase.co"
-    anonKey: "",   // Anon public key từ Project Settings -> API
-    table: "toan12_hk1_results"
+    url: "",
+    anonKey: "",
+    table: "toan12_hk1_results",
+    examsTable: "toan12_custom_exams"
   },
 
   // Cấu hình Firebase (chỉ dùng khi storageMode === "firebase")
