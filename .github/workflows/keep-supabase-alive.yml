@@ -1,0 +1,17 @@
+name: Keep Supabase Alive
+
+on:
+  schedule:
+    # Ping Supabase mỗi 4 ngày để tránh tự ngủ đông (7-day auto-pause trên gói Free)
+    - cron: "0 3 */4 * *"
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Supabase REST API
+        run: |
+          curl -fsS "https://hxpjcjaslnoglatygeno.supabase.co/rest/v1/toan12_custom_exams?select=bundle_id&limit=1" \
+            -H "apikey: sb_publishable_jgQC_s7mSRmNfKMcPU81ig_JvQbnCEl" > /dev/null
+          echo "Supabase ping OK!"

@@ -133,18 +133,18 @@
 
     // 2. Mỗi bộ đề Admin tải lên (dù có 24 mã bên trong) CHỈ HIỆN 1 THẺ DUY NHẤT (ẩn nếu active === false)
     const bundles = (window.AppStorage?.getCustomBundles?.() || []).filter(
-      (b) => String(b.grade || "12") === grade && Array.isArray(b.exams) && b.exams.length && (b.settings?.active !== false)
+      (b) => String(b.grade || "12") === grade && (b.count > 0 || (Array.isArray(b.exams) && b.exams.length)) && (b.settings?.active !== false)
     );
     bundles.forEach((b) => {
-      const firstEx = b.exams[0];
-      const qCount = firstEx?.items?.length || 0;
+      const firstEx = b.exams?.[0];
+      const qCount = firstEx?.items?.length;
       const cleanTitle = String(b.title || "Bộ đề").replace(/\s*\(\d+\s*mã đề\)\s*$/i, "");
-      const bundleScores = b.exams.map((ex) => bestScores[String(ex.code)]).filter((s) => s !== undefined);
+      const bundleScores = (b.exams || []).map((ex) => bestScores[String(ex.code)]).filter((s) => s !== undefined);
       const best = bundleScores.length ? Math.max(...bundleScores) : null;
       cards.push({
         val: `bundle:${b.bundleId}`,
         title: `📘 ${cleanTitle}`,
-        meta: `${qCount} câu • Thang 10,0đ • Hệ thống tự phát đề ngẫu nhiên • 90 phút`,
+        meta: `${qCount ? qCount + " câu • " : ""}Thang 10,0đ • Hệ thống tự phát đề ngẫu nhiên • 90 phút`,
         shortLabel: cleanTitle,
         doneScore: best
       });
@@ -359,7 +359,7 @@
     }, 1000);
   }
 
-  function startNewExam() {
+  async function startNewExam() {
     const name = $("studentName").value.trim();
     const className = $("studentClass").value.trim();
     const alertBox = $("customAlert");
@@ -383,22 +383,33 @@
       examIndex = pickFairFromPool(pool, name, className);
     } else if (selVal.startsWith("bundle:")) {
       const bId = selVal.slice(7);
-      const bundle = (window.AppStorage?.getCustomBundles?.() || []).find((b) => b.bundleId === bId);
-      const bCodes = new Set((bundle?.exams || []).map((ex) => String(ex.code)));
-      if (bundle?.settings?.limitOneAttempt) {
-        const already = (window.AppStorage?.getRecords?.() || []).some(
-          (r) => r.name.trim().toLowerCase() === name.toLowerCase() &&
-                 r.className.trim().toLowerCase() === className.toLowerCase() &&
-                 bCodes.has(String(r.examCode))
-        );
-        if (already) {
-          alertBox.textContent = "🔒 Bộ đề này đang bật chế độ giới hạn 1 lượt thi/học sinh. Bạn đã hoàn thành rồi!";
-          alertBox.style.display = "block";
-          return;
+      const startBtn = $("startBtn");
+      if (startBtn) { startBtn.disabled = true; startBtn.textContent = "⏳ Đang tải đề thi..."; }
+      try {
+        const bundle = (window.AppStorage?.getCustomBundles?.() || []).find((b) => b.bundleId === bId);
+        const loadedExams = await window.AppStorage.loadBundleExams(bId);
+        if (bundle && loadedExams.length) {
+          bundle.exams = loadedExams;
+          registerCustomBundles([bundle]);
         }
+        const bCodes = new Set((loadedExams || []).map((ex) => String(ex.code)));
+        if (bundle?.settings?.limitOneAttempt) {
+          const already = (window.AppStorage?.getRecords?.() || []).some(
+            (r) => r.name.trim().toLowerCase() === name.toLowerCase() &&
+                   r.className.trim().toLowerCase() === className.toLowerCase() &&
+                   bCodes.has(String(r.examCode))
+          );
+          if (already) {
+            alertBox.textContent = "🔒 Bộ đề này đang bật chế độ giới hạn 1 lượt thi/học sinh. Bạn đã hoàn thành rồi!";
+            alertBox.style.display = "block";
+            return;
+          }
+        }
+        const pool = (loadedExams || []).map((ex) => ({ key: String(ex.code), code: String(ex.code) }));
+        examIndex = pickFairFromPool(pool, name, className);
+      } finally {
+        if (startBtn) { startBtn.disabled = false; startBtn.textContent = "🚀 BẮT ĐẦU LÀM BÀI"; }
       }
-      const pool = (bundle?.exams || []).map((ex) => ({ key: String(ex.code), code: String(ex.code) }));
-      examIndex = pickFairFromPool(pool, name, className);
     } else if (selVal.startsWith("exam:")) {
       examIndex = selVal.slice(5);
     } else {

@@ -259,11 +259,13 @@
       const sb = cfg().supabase;
       const tbl = sb.examsTable || "toan12_custom_exams";
       try {
-        const res = await fetch(`${sb.url.replace(/\/$/, "")}/rest/v1/${tbl}?select=*&order=created_at.desc`, {
+        // Chỉ tải metadata nhẹ (~1KB thay vì >1MB) khi mở màn hình chào mừng để tiết kiệm 99% Egress Supabase
+        const res = await fetch(`${sb.url.replace(/\/$/, "")}/rest/v1/${tbl}?select=bundle_id,title,grade,count,max_score,settings,created_at&order=created_at.desc`, {
           headers: sbHeaders(sb)
         });
         if (res.ok) {
           const rows = await res.json();
+          const prevMap = new Map(bundlesCache.map((b) => [b.bundleId, b]));
           bundlesCache = (rows || []).map((r) => ({
             bundleId: r.bundle_id,
             title: r.title,
@@ -271,10 +273,9 @@
             count: Number(r.count || 1),
             maxScore: Number(r.max_score || 10),
             settings: r.settings || { active: true, limitOneAttempt: false, hideSolutions: false },
-            exams: Array.isArray(r.exams) ? r.exams : [],
+            exams: prevMap.get(r.bundle_id)?.exams || [],
             createdAt: Number(r.created_at || Date.now())
           }));
-          writeLocalBundles(bundlesCache);
           return bundlesCache;
         }
       } catch (e) {
@@ -458,6 +459,27 @@
     return { removed: target };
   }
 
+  // Tải nội dung đề của đúng 1 bộ đề khi học sinh bấm Bắt đầu (lazy-load)
+  async function loadBundleExams(bundleId) {
+    const target = bundlesCache.find((b) => b.bundleId === bundleId);
+    if (target && Array.isArray(target.exams) && target.exams.length) return target.exams;
+    const mode = cfg().storageMode || "local";
+    if (mode === "supabase" && cfg().supabase?.url && cfg().supabase?.anonKey) {
+      const sb = cfg().supabase;
+      const tbl = sb.examsTable || "toan12_custom_exams";
+      const res = await fetch(`${sb.url.replace(/\/$/, "")}/rest/v1/${tbl}?select=exams&bundle_id=eq.${encodeURIComponent(bundleId)}&limit=1`, {
+        headers: sbHeaders(sb)
+      });
+      if (res.ok) {
+        const rows = await res.json();
+        const exams = Array.isArray(rows?.[0]?.exams) ? rows[0].exams : [];
+        if (target) target.exams = exams;
+        return exams;
+      }
+    }
+    return target?.exams || [];
+  }
+
   function getCustomBundles() {
     return bundlesCache.slice();
   }
@@ -511,6 +533,7 @@
     loadDraft,
     clearDraft,
     loadCustomBundles,
+    loadBundleExams,
     saveCustomBundle,
     deleteCustomBundle,
     updateBundleSettings,
