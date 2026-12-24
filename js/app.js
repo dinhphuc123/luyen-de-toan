@@ -141,10 +141,12 @@
       const cleanTitle = String(b.title || "Bộ đề").replace(/\s*\(\d+\s*mã đề\)\s*$/i, "");
       const bundleScores = (b.exams || []).map((ex) => bestScores[String(ex.code)]).filter((s) => s !== undefined);
       const best = bundleScores.length ? Math.max(...bundleScores) : null;
+      const durMin = b.settings?.durationMin || CFG.examDurationMinutes || 90;
+      const lockIcon = b.settings?.examPassword ? "🔑 " : "";
       cards.push({
         val: `bundle:${b.bundleId}`,
-        title: `📘 ${cleanTitle}`,
-        meta: `${qCount ? qCount + " câu • " : ""}Thang 10,0đ • Hệ thống tự phát đề ngẫu nhiên • 90 phút`,
+        title: `📘 ${lockIcon}${cleanTitle}`,
+        meta: `${qCount ? qCount + " câu • " : ""}Thang 10,0đ • ${durMin} phút`,
         shortLabel: cleanTitle,
         doneScore: best
       });
@@ -387,13 +389,33 @@
       if (startBtn) { startBtn.disabled = true; startBtn.textContent = "⏳ Đang tải đề thi..."; }
       try {
         const bundle = (window.AppStorage?.getCustomBundles?.() || []).find((b) => b.bundleId === bId);
+        const st = bundle?.settings || {};
+        const now = Date.now();
+        if (st.openAt && now < new Date(st.openAt).getTime()) {
+          alertBox.textContent = `⏳ Chưa đến giờ mở đề! Đề sẽ mở lúc ${new Date(st.openAt).toLocaleString("vi-VN")}.`;
+          alertBox.style.display = "block";
+          return;
+        }
+        if (st.closeAt && now > new Date(st.closeAt).getTime()) {
+          alertBox.textContent = `🔒 Đã quá giờ đóng đề (${new Date(st.closeAt).toLocaleString("vi-VN")}).`;
+          alertBox.style.display = "block";
+          return;
+        }
+        if (st.examPassword) {
+          const entered = window.prompt("🔑 Nhập mật khẩu phòng thi do giáo viên cung cấp:");
+          if (entered === null || entered.trim() !== String(st.examPassword).trim()) {
+            alertBox.textContent = "❌ Mật khẩu phòng thi không chính xác!";
+            alertBox.style.display = "block";
+            return;
+          }
+        }
         const loadedExams = await window.AppStorage.loadBundleExams(bId);
         if (bundle && loadedExams.length) {
           bundle.exams = loadedExams;
           registerCustomBundles([bundle]);
         }
         const bCodes = new Set((loadedExams || []).map((ex) => String(ex.code)));
-        if (bundle?.settings?.limitOneAttempt) {
+        if (st.limitOneAttempt) {
           const already = (window.AppStorage?.getRecords?.() || []).some(
             (r) => r.name.trim().toLowerCase() === name.toLowerCase() &&
                    r.className.trim().toLowerCase() === className.toLowerCase() &&
@@ -407,6 +429,18 @@
         }
         const pool = (loadedExams || []).map((ex) => ({ key: String(ex.code), code: String(ex.code) }));
         examIndex = pickFairFromPool(pool, name, className);
+        const customSec = (Number(st.durationMin) > 0 ? Number(st.durationMin) : (CFG.examDurationMinutes || 90)) * 60;
+        launchExam({
+          examIndex,
+          student: { name, className },
+          answers: { p1: {}, p2: {}, p3: {}, p4Images: [] },
+          remainingSec: customSec,
+          startTime: Date.now(),
+          antiCheat: $("antiCheatToggle").checked,
+          switches: 0,
+          flagged: []
+        });
+        return;
       } finally {
         if (startBtn) { startBtn.disabled = false; startBtn.textContent = "🚀 BẮT ĐẦU LÀM BÀI"; }
       }
@@ -1493,6 +1527,7 @@
           </div>
         </td>
         <td>
+          <button type="button" class="btn btn-amber" style="padding:4px 7px;font-size:12px;margin-right:4px;" data-cfg-bundle="${escapeHtml(b.bundleId)}" title="Cài đặt Thời gian, Mật khẩu, Giờ mở/đóng">⚙️ Ca thi</button>
           <button type="button" class="btn btn-blue" style="padding:4px 8px;font-size:12px;margin-right:4px;" data-edit-ans="${escapeHtml(b.bundleId)}">✏️ Đáp án</button>
           <button type="button" class="btn btn-danger" style="padding:4px 9px;font-size:12px;" data-del-bundle="${escapeHtml(b.bundleId)}">Xóa</button>
         </td>
@@ -1508,6 +1543,9 @@
         renderCustomBundlesTable();
         populateExamSelector();
       };
+    });
+    body.querySelectorAll("[data-cfg-bundle]").forEach((btn) => {
+      btn.onclick = () => openExamSettingsModal(btn.dataset.cfgBundle);
     });
     body.querySelectorAll("[data-edit-ans]").forEach((btn) => {
       btn.onclick = () => openAnswerEditor(btn.dataset.editAns);
@@ -1743,13 +1781,74 @@
     $("essayModalTitle").textContent = `📷 Bài Tự luận — ${rec.name} (${rec.className})`;
     $("essayModalMeta").textContent = `Mã đề ${rec.examCode} • Điểm trắc nghiệm: ${mcScore.toFixed(2)}đ • Điểm Tự luận hiện tại: ${Number(rec.essayScore || 0).toFixed(2)}đ`;
     $("essayScoreInput").value = rec.essayScore || "";
+    if ($("essayCommentInput")) $("essayCommentInput").value = rec.essayComment || "";
     $("essaySaveStatus").textContent = "";
     $("essayImagesGallery").innerHTML = (rec.essayImages || []).map((url, i) => `
-      <a href="${escapeHtml(url)}" target="_blank" style="display:block;">
-        <img src="${escapeHtml(url)}" alt="Ảnh bài làm ${i + 1}" style="max-width:100%;border-radius:10px;border:1px solid var(--border-strong);" />
-      </a>
+      <div style="background:var(--surface-2);padding:10px;border-radius:12px;border:1px solid var(--border);text-align:center;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+          <span style="font-size:12px;color:var(--text-muted);">Ảnh ${i + 1}</span>
+          <div style="display:flex;gap:6px;">
+            <button type="button" class="btn" style="padding:3px 9px;font-size:12px;" data-rot-img="essayImg_${i}">↻ Xoay 90°</button>
+            <a href="${escapeHtml(url)}" target="_blank" class="btn" style="padding:3px 9px;font-size:12px;text-decoration:none;">🔍 Phóng to</a>
+          </div>
+        </div>
+        <img id="essayImg_${i}" data-deg="0" src="${escapeHtml(url)}" alt="Ảnh bài làm ${i + 1}" style="max-width:100%;max-height:520px;border-radius:8px;transition:transform 0.2s;" />
+      </div>
     `).join("");
+    $("essayImagesGallery").querySelectorAll("[data-rot-img]").forEach((btn) => {
+      btn.onclick = () => {
+        const im = $(btn.dataset.rotImg);
+        if (!im) return;
+        const deg = (Number(im.dataset.deg || 0) + 90) % 360;
+        im.dataset.deg = String(deg);
+        im.style.transform = `rotate(${deg}deg)`;
+      };
+    });
     $("essayGradeModal").style.display = "flex";
+  }
+
+  let esBundleId = null;
+  function openExamSettingsModal(bundleId) {
+    const b = window.AppStorage.getCustomBundles().find((x) => x.bundleId === bundleId);
+    if (!b) return;
+    esBundleId = bundleId;
+    const s = b.settings || {};
+    $("esTitle").textContent = `⚙️ Ca thi — ${b.title}`;
+    $("esDuration").value = s.durationMin || CFG.examDurationMinutes || 90;
+    $("esPassword").value = s.examPassword || "";
+    $("esOpenAt").value = s.openAt || "";
+    $("esCloseAt").value = s.closeAt || "";
+    $("esStatus").textContent = "";
+    $("examSettingsModal").style.display = "flex";
+  }
+
+  function printExamToPdf(ex, title) {
+    if (!ex?.items?.length) return;
+    const w = window.open("", "_blank");
+    if (!w) { showMessage("Chặn Popup", "Vui lòng cho phép mở cửa sổ mới để in đề thi."); return; }
+    const letters = ["A", "B", "C", "D"];
+    const bodyHtml = ex.items.map((it) => {
+      let ansHtml = "";
+      if (it.part === 1) {
+        ansHtml = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px 18px;margin-top:6px;">${(it.options || []).map((o, i) => `<div><b>${letters[i]}.</b> ${o}</div>`).join("")}</div>`;
+      } else if (it.part === 2) {
+        ansHtml = `<div style="margin-top:6px;">${(it.statements || []).map((s) => `<div><b>${s.letter})</b> ${s.text}</div>`).join("")}</div>`;
+      }
+      return `<div style="margin-bottom:14px;page-break-inside:avoid;"><div><b>Câu ${it.qNum} (Phần ${it.part}).</b> ${it.text}</div>${it.svg ? `<div style="text-align:center;margin:8px 0;">${it.svg}</div>` : ""}${ansHtml}</div>`;
+    }).join("");
+    w.document.write(`<!doctype html><html lang="vi"><head><meta charset="utf-8"/><title>In Đề ${ex.code}</title>
+      <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css"/>
+      <script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"><\/script>
+      <script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"><\/script>
+      <style>body{font-family:'Times New Roman',serif;font-size:13.5pt;line-height:1.5;color:#000;max-width:800px;margin:20px auto;padding:0 16px;}img{max-width:340px;height:auto;}table{border-collapse:collapse;margin:8px auto;}th,td{border:1px solid #000;padding:4px 8px;text-align:center;}</style>
+      </head><body>
+      <div style="text-align:center;border-bottom:1.5px solid #000;padding-bottom:8px;margin-bottom:16px;">
+        <div style="font-weight:bold;">TRƯỜNG PTDTNT THPT BÌNH THUẬN • TỔ TOÁN</div>
+        <div style="font-size:15pt;font-weight:bold;margin:4px 0;">${escapeHtml(title || "ĐỀ KIỂM TRA TOÁN")} — MÃ ĐỀ ${escapeHtml(ex.code)}</div>
+      </div>${bodyHtml}
+      <script>window.onload=function(){if(window.renderMathInElement){renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}],throwOnError:false});}setTimeout(function(){window.print();},450);};<\/script>
+      </body></html>`);
+    w.document.close();
   }
 
   let aeBundle = null;
@@ -2073,6 +2172,24 @@
     };
     $("closeSdBtn").onclick = () => { $("studentDetailModal").style.display = "none"; };
     $("closeAeBtn").onclick = () => { $("answerEditorModal").style.display = "none"; };
+    $("printExamBtn").onclick = () => {
+      if (!aeBundle) return;
+      const ex = aeBundle.exams?.[Number($("aeExamSelect").value || 0)];
+      if (ex) printExamToPdf(ex, aeBundle.title);
+    };
+    $("closeEsBtn").onclick = () => { $("examSettingsModal").style.display = "none"; };
+    $("saveEsBtn").onclick = async () => {
+      if (!esBundleId) return;
+      await window.AppStorage.updateBundleSettings(esBundleId, {
+        durationMin: Math.max(5, Number($("esDuration").value || 90)),
+        examPassword: $("esPassword").value.trim(),
+        openAt: $("esOpenAt").value || "",
+        closeAt: $("esCloseAt").value || ""
+      });
+      $("esStatus").textContent = "✅ Đã lưu cài đặt ca thi lên Supabase!";
+      renderCustomBundlesTable();
+      populateExamSelector();
+    };
     $("saveAeBtn").onclick = async () => {
       if (!aeBundle) return;
       const idx = Number($("aeExamSelect").value || 0);
@@ -2124,10 +2241,11 @@
       const rec = window.AppStorage.getRecords().find((r) => r.id === activeEssayRecordId);
       if (!rec) return;
       const essayPt = Math.max(0, Number($("essayScoreInput").value || 0));
+      const essayCmt = ($("essayCommentInput")?.value || "").trim();
       const mcScore = Math.max(0, Number(rec.score) - Number(rec.essayScore || 0));
       const newTotal = Math.round((mcScore + essayPt) * 100) / 100;
       try {
-        await window.AppStorage.updateEssayScore(activeEssayRecordId, essayPt, newTotal);
+        await window.AppStorage.updateEssayScore(activeEssayRecordId, essayPt, newTotal, essayCmt);
         $("essaySaveStatus").textContent = `✅ Đã lưu! Tổng điểm mới: ${newTotal.toFixed(2)}đ`;
         renderLeaderboardRows();
       } catch (err) {

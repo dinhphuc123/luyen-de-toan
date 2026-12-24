@@ -40,6 +40,7 @@
       durationSec: dur,
       score: Number(r.score || 0),
       essayScore: Number(r.essayScore || r.essay_score || 0),
+      essayComment: String(r.essayComment || r.essay_comment || ""),
       essayImages: Array.isArray(r.essayImages || r.essay_images) ? (r.essayImages || r.essay_images) : [],
       userAnswers: r.userAnswers || r.user_answers || null,
       tabSwitches: Number(r.tabSwitches || r.tab_switches || 0),
@@ -502,20 +503,23 @@
     return bundlesCache.slice();
   }
 
-  async function updateEssayScore(recordId, essayScore, newTotalScore) {
+  async function updateEssayScore(recordId, essayScore, newTotalScore, essayComment = "") {
     const mode = cfg().storageMode || "local";
     if (mode === "supabase" && cfg().supabase?.url && cfg().supabase?.anonKey) {
       const sb = cfg().supabase;
+      const body = { essay_score: essayScore, score: newTotalScore };
+      if (essayComment !== undefined) body.essay_comment = essayComment;
       const res = await fetch(`${sb.url.replace(/\/$/, "")}/rest/v1/${sb.table}?id=eq.${encodeURIComponent(recordId)}`, {
         method: "PATCH",
         headers: sbHeaders(sb, { "Content-Type": "application/json", Prefer: "return=minimal" }),
-        body: JSON.stringify({ essay_score: essayScore, score: newTotalScore })
+        body: JSON.stringify(body)
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
     }
     const target = recordsCache.find((r) => r.id === recordId);
     if (target) {
       target.essayScore = essayScore;
+      target.essayComment = essayComment;
       target.score = newTotalScore;
       writeLocalRecords(recordsCache);
     }
