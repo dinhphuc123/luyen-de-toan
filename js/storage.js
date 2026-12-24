@@ -41,6 +41,7 @@
       score: Number(r.score || 0),
       essayScore: Number(r.essayScore || r.essay_score || 0),
       essayImages: Array.isArray(r.essayImages || r.essay_images) ? (r.essayImages || r.essay_images) : [],
+      userAnswers: r.userAnswers || r.user_answers || null,
       tabSwitches: Number(r.tabSwitches || r.tab_switches || 0),
       wrongIds: Array.isArray(r.wrongIds || r.wrong_ids) ? (r.wrongIds || r.wrong_ids) : [],
       startTime: Number(r.startTime || r.start_time || (ts - dur * 1000)),
@@ -154,6 +155,7 @@
             score: rec.score,
             essay_score: rec.essayScore || 0,
             essay_images: rec.essayImages || [],
+            user_answers: rec.userAnswers || null,
             tab_switches: rec.tabSwitches,
             wrong_ids: rec.wrongIds || [],
             start_time: rec.startTime,
@@ -479,11 +481,31 @@
     }
   }
 
+  async function updateRecordScore(recordId, newTotalScore, newWrongIds) {
+    const mode = cfg().storageMode || "local";
+    if (mode === "supabase" && cfg().supabase?.url && cfg().supabase?.anonKey) {
+      const sb = cfg().supabase;
+      const res = await fetch(`${sb.url.replace(/\/$/, "")}/rest/v1/${sb.table}?id=eq.${encodeURIComponent(recordId)}`, {
+        method: "PATCH",
+        headers: sbHeaders(sb, { "Content-Type": "application/json", Prefer: "return=minimal" }),
+        body: JSON.stringify({ score: newTotalScore, wrong_ids: newWrongIds || [] })
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    }
+    const target = recordsCache.find((r) => r.id === recordId);
+    if (target) {
+      target.score = newTotalScore;
+      target.wrongIds = newWrongIds || [];
+      writeLocalRecords(recordsCache);
+    }
+  }
+
   window.AppStorage = {
     initStorage,
     saveResult,
     deleteResult,
     updateEssayScore,
+    updateRecordScore,
     getRecords,
     saveDraft,
     loadDraft,

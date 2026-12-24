@@ -832,6 +832,7 @@
       score: total,
       essayScore: 0,
       essayImages: userAnswers.p4Images || [],
+      userAnswers: { p1: userAnswers.p1, p2: userAnswers.p2, p3: userAnswers.p3 },
       tabSwitches,
       wrongIds,
       startTime: examStartTime,
@@ -1058,6 +1059,43 @@
       }).join("");
     }
     $("rubricModal").style.display = "flex";
+  }
+
+  async function regradeAllVisible() {
+    const records = window.AppStorage.getRecords();
+    const withAns = records.filter((r) => r.userAnswers && typeof r.userAnswers === "object");
+    if (!withAns.length) {
+      showMessage("Chấm lại cả lớp", "Chưa có bài nộp nào lưu chi tiết đáp án (tính năng áp dụng cho các bài nộp từ thời điểm cập nhật này trở đi).");
+      return;
+    }
+    const btn = $("regradeAllBtn");
+    if (btn) { btn.disabled = true; btn.textContent = "⏳ Đang chấm lại..."; }
+    let updated = 0, skipped = 0;
+    try {
+      for (const r of withAns) {
+        const code = String(r.examCode || "");
+        let ex = window.CUSTOM_EXAMS?.[code];
+        if (!ex && /^\d+$/.test(code)) {
+          const idx = Number(code) - 101;
+          if (idx >= 0 && idx < (window.ExamGenerator?.TOTAL_EXAMS || 24)) {
+            ex = window.ExamGenerator.getExamByIndex(idx);
+          }
+        }
+        if (!ex?.items?.length) { skipped++; continue; }
+        const res = gradeExam(ex.items, r.userAnswers);
+        const newTotal = Math.round((res.total + Number(r.essayScore || 0)) * 100) / 100;
+        if (newTotal !== Number(r.score) || JSON.stringify(res.wrongIds) !== JSON.stringify(r.wrongIds || [])) {
+          await window.AppStorage.updateRecordScore(r.id, newTotal, res.wrongIds);
+          updated++;
+        }
+      }
+      renderLeaderboardRows();
+      showMessage("Hoàn tất chấm lại", `✅ Đã kiểm tra ${withAns.length} bài có lưu đáp án:\n• Cập nhật điểm mới: ${updated} bài\n• Bỏ qua (không tìm thấy mã đề): ${skipped} bài`);
+    } catch (err) {
+      showMessage("Lỗi chấm lại", "❌ " + (err.message || err));
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = "🔄 Chấm lại cả lớp"; }
+    }
   }
 
   function loadXLSX() {
@@ -1841,6 +1879,7 @@
       }
     };
     $("exportExcelBtn").onclick = exportExcel;
+    $("regradeAllBtn").onclick = regradeAllVisible;
     $("lbSearchInput").addEventListener("input", renderLeaderboardRows);
     $("lbExamFilter").addEventListener("change", renderLeaderboardRows);
     $("closeLbBtn").onclick = () => { $("leaderboardModal").style.display = "none"; };
