@@ -139,8 +139,11 @@ def mutate_question(item: dict, seed: int) -> dict:
         ans_idx = letters.index(q["answer"]) if q.get("answer") in letters else 0
         paired = [(opt, i == ans_idx) for i, opt in enumerate(q["options"])]
         rng.shuffle(paired)
+        new_ans = letters[next(i for i, (_, ok) in enumerate(paired) if ok)]
         q["options"] = [t for t, _ in paired]
-        q["answer"] = letters[next(i for i, (_, ok) in enumerate(paired) if ok)]
+        q["answer"] = new_ans
+        if q.get("solution"):
+            q["solution"] = re.sub(r"(Chọn\s+)[A-D](\.?)", rf"\g<1>{new_ans}\g<2>", q["solution"])
     return q
 
 

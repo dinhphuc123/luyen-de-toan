@@ -722,10 +722,16 @@
   });
 
   // =========================================================================
-  // 5. CHẤM ĐIỂM & LƯU KẾT QUẢ
+  // 5. HÀM CHẤM ĐIỂM CHUẨN XÁC (PHẦN I, II, III — CHUẨN BỘ GD&ĐT)
   // =========================================================================
   function normalizeNum(v) {
-    return String(v || "").trim().replace(",", ".").replace(/\s+/g, "");
+    let s = String(v ?? "").trim().replace(/\u2212/g, "-").replace(/,/g, ".").replace(/\s+/g, "");
+    if (!s) return "";
+    if (/^[+-]?\d+(\.\d+)?$/.test(s)) {
+      const n = Number(s);
+      if (Number.isFinite(n)) return String(n);
+    }
+    return s.toLowerCase();
   }
 
   function matchShortAnswer(userVal, answerKey) {
@@ -734,32 +740,48 @@
     return String(answerKey || "").split("||").some((ans) => normalizeNum(ans) === u);
   }
 
-  function checkItemCorrect(item) {
-    if (item.part === 1) return userAnswers.p1[item.id] === item.answer;
-    if (item.part === 2) {
-      const a = userAnswers.p2[item.id] || {};
-      return item.answer.every((v, i) => a[i] === v);
+  function checkItemCorrect(item, answers = userAnswers) {
+    if (item.part === 1) {
+      return String(answers.p1?.[item.id] || "").trim().toUpperCase() === String(item.answer || "").trim().toUpperCase();
     }
-    if (item.part === 3) return matchShortAnswer(userAnswers.p3[item.id], item.answer);
+    if (item.part === 2) {
+      const a = answers.p2?.[item.id] || {};
+      return Array.isArray(item.answer) && item.answer.length === 4 && item.answer.every((v, i) => a[i] === v);
+    }
+    if (item.part === 3) return matchShortAnswer(answers.p3?.[item.id], item.answer);
     return false;
   }
 
-  function calculateScore() {
+  function gradeExam(items, answers = userAnswers) {
     let p1Score = 0, p2Score = 0, p3Score = 0;
-    examItems.forEach((item) => {
+    const wrongIds = [];
+    const p2Scale = [0, 0.1, 0.25, 0.5, 1.0];
+
+    (items || []).forEach((item) => {
       if (item.part === 1) {
-        if (userAnswers.p1[item.id] === item.answer) p1Score += 0.25;
+        if (checkItemCorrect(item, answers)) p1Score += 0.25;
+        else wrongIds.push(`${item.part}.${item.qNum}`);
       } else if (item.part === 2) {
-        const a = userAnswers.p2[item.id] || {};
+        const a = answers.p2?.[item.id] || {};
         let right = 0;
-        item.answer.forEach((v, i) => { if (a[i] === v) right++; });
-        p2Score += [0, 0.1, 0.25, 0.5, 1.0][right] || 0;
+        (item.answer || []).forEach((v, i) => { if (a[i] === v) right++; });
+        p2Score += p2Scale[right] || 0;
+        if (right < 4) wrongIds.push(`${item.part}.${item.qNum}`);
       } else if (item.part === 3) {
-        if (matchShortAnswer(userAnswers.p3[item.id], item.answer)) p3Score += 0.5;
+        if (checkItemCorrect(item, answers)) p3Score += 0.5;
+        else wrongIds.push(`${item.part}.${item.qNum}`);
       }
     });
+
+    p1Score = Math.round(p1Score * 100) / 100;
+    p2Score = Math.round(p2Score * 100) / 100;
+    p3Score = Math.round(p3Score * 100) / 100;
     const total = Math.round((p1Score + p2Score + p3Score) * 100) / 100;
-    return { p1Score, p2Score, p3Score, total };
+    return { p1Score, p2Score, p3Score, total, wrongIds };
+  }
+
+  function calculateScore() {
+    return gradeExam(examItems, userAnswers);
   }
 
   async function submitExam(auto = false) {
@@ -1115,14 +1137,29 @@
 
     const flushCur = () => {
       if (!cur) return;
-      if (cur.part === 1 && cur.options.length < 4) {
+      if (cur.part === 1) {
         while (cur.options.length < 4) cur.options.push("...");
+        // Dự phòng: nếu file Word không gạch chân đáp án -> tự đọc "Chọn A/B/C/D" từ [HDG]
+        if (!cur._hasUnderlineAns && cur.solution) {
+          const solTxt = cur.solution.replace(/<[^>]+>/g, " ");
+          const cm = solTxt.match(/Chọn\s+([A-D])\b/i);
+          if (cm) cur.answer = cm[1].toUpperCase();
+        }
+        delete cur._hasUnderlineAns;
       }
-      if (cur.part === 2 && cur.statements.length < 4) {
+      if (cur.part === 2) {
         const ls = ["a", "b", "c", "d"];
         while (cur.statements.length < 4) {
           cur.statements.push({ letter: ls[cur.statements.length], text: "..." });
           cur.answer.push("S");
+        }
+        // Dự phòng: nếu file Word không gạch chân a)/b)/c)/d) -> tự đọc "a) Đúng / Sai" từ [HDG]
+        if (cur.answer.every((v) => v === "S") && cur.solution) {
+          const solTxt = cur.solution.replace(/<[^>]+>/g, " ");
+          ls.forEach((l, idx) => {
+            const sm = solTxt.match(new RegExp(`\\b${l}\\)\\s*(Đúng|Sai)`, "i"));
+            if (sm) cur.answer[idx] = /^đ/i.test(sm[1]) ? "Đ" : "S";
+          });
         }
       }
       items.push(cur);
@@ -1222,7 +1259,7 @@
           if (!lm) continue;
           const letter = lm[1];
           const isCorrect = ch.includes("__OLM_OK__") || /<u>[^<]*[A-D]\.?[^<]*<\/u>/i.test(ch);
-          if (isCorrect) cur.answer = letter;
+          if (isCorrect) { cur.answer = letter; cur._hasUnderlineAns = true; }
           const optHtml = ch
             .replace(/__OLM_OK__/g, "")
             .replace(/^(\s*<[^>]+>)*\s*[A-D]\.\s*(<\/[^>]+>\s*)*/i, "")
