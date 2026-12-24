@@ -819,17 +819,22 @@
   }
 
   function openAdminFlow() {
-    if (isAdmin || window.AppStorage.getAdminSession()) {
-      isAdmin = true;
-      updateAdminUI();
+    const needSbAuth = (CFG.storageMode === "supabase" && CFG.supabase?.url && CFG.supabase?.anonKey);
+    if (isAdmin && (!needSbAuth || window.AppStorage.getAdminSession())) {
       openLeaderboard();
       return;
     }
     showPasswordPrompt(
-      "🔐 Quản trị viên",
-      "Đăng nhập bằng Email + Mật khẩu Supabase Auth (hoặc để trống Email để dùng mật mã nhanh):",
+      "🔐 Đăng nhập Giáo viên",
+      needSbAuth
+        ? "Nhập Email và Mật khẩu tài khoản Giáo viên (Supabase Auth) để quản lý đề & điểm:"
+        : "Nhập mật mã Admin để xem Thống kê, Rubric & Xuất Excel:",
       async (code, email) => {
-        if (email) {
+        if (needSbAuth) {
+          if (!email || !code) {
+            showMessage("Thiếu thông tin", "❌ Vui lòng nhập đầy đủ Email và Mật khẩu Giáo viên!");
+            return;
+          }
           try {
             await window.AppStorage.adminSignIn(email, code);
             isAdmin = true;
@@ -848,7 +853,7 @@
           showMessage("Sai mật mã", "❌ Mật mã Admin không chính xác!");
         }
       },
-      true
+      needSbAuth
     );
   }
 
@@ -1666,7 +1671,13 @@
       registerCustomBundles([saved]);
       renderCustomBundlesTable();
       if (saved.cloudError) {
-        status.textContent = `⚠️ Lưu Supabase thất bại (${saved.cloudError}). Hãy tắt RLS trong Supabase SQL Editor rồi lưu lại!`;
+        if (saved.cloudError.includes("42501") || saved.cloudError.includes("401")) {
+          window.AppStorage.adminSignOut();
+          isAdmin = false;
+          status.textContent = "🔒 Phiên đăng nhập Giáo viên chưa có hoặc đã hết hạn. Bấm ⚙️ để đăng nhập bằng Email + Mật khẩu Supabase Auth rồi lưu lại!";
+        } else {
+          status.textContent = `⚠️ Lưu Supabase thất bại (${saved.cloudError}).`;
+        }
         btn.disabled = false;
       } else {
         status.textContent = `🎉 Đã lưu thành công "${saved.title}" (${saved.count} mã đề) lên Supabase!`;
