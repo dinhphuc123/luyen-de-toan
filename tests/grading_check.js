@@ -23,7 +23,7 @@ function matchShortAnswer(userVal, answerKey) {
 function gradeExam(items, answers) {
   let p1Score = 0, p2Score = 0, p3Score = 0;
   const wrongIds = [];
-  const p2Scale = [0, 0.1, 0.25, 0.5, 1.0];
+  const p2Scale = [0, 0.25, 0.5, 0.75, 1.0];
   items.forEach((item) => {
     if (item.part === 1) {
       if (String(answers.p1?.[item.id] || "").toUpperCase() === String(item.answer || "").toUpperCase()) p1Score += 0.25;
@@ -67,16 +67,16 @@ assert.strictEqual(full.p3Score, 1.0);
 assert.strictEqual(full.total, 3.5);
 assert.deepStrictEqual(full.wrongIds, []);
 
-// 2. Phần II đúng 1 ý (0.1đ), đúng 2 ý (0.25đ), đúng 3 ý (0.5đ)
+// 2. Phần II mỗi ý đúng 0.25đ (1 ý = 0.25đ, 3 ý = 0.75đ -> tổng 1.0đ)
 const partial = gradeExam(sampleItems, {
   p1: { p1_1: "C", p1_2: "B" },
   p2: { p2_1: { 0: "Đ", 1: "Đ", 2: "Đ", 3: "S" }, p2_2: { 0: "S", 1: "Đ", 2: "S", 3: "S" } },
   p3: { p3_1: "34,60", p3_2: "4" }
 });
 assert.strictEqual(partial.p1Score, 0.25);
-assert.strictEqual(partial.p2Score, 0.6); // 0.1 + 0.5
+assert.strictEqual(partial.p2Score, 1.0); // 0.25 + 0.75
 assert.strictEqual(partial.p3Score, 0.5);
-assert.strictEqual(partial.total, 1.35);
+assert.strictEqual(partial.total, 1.75);
 assert.deepStrictEqual(partial.wrongIds, ["1.2", "2.1", "2.2", "3.2"]);
 
 console.log("ALL GRADING TESTS PASSED (100%)!");

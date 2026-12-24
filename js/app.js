@@ -755,7 +755,7 @@
   function gradeExam(items, answers = userAnswers) {
     let p1Score = 0, p2Score = 0, p3Score = 0;
     const wrongIds = [];
-    const p2Scale = [0, 0.1, 0.25, 0.5, 1.0];
+    const p2Scale = [0, 0.25, 0.5, 0.75, 1.0];
 
     (items || []).forEach((item) => {
       if (item.part === 1) {
