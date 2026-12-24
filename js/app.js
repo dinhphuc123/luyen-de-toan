@@ -27,7 +27,7 @@
   let tabSwitches = 0;
   let isAdmin = false;
   let currentStudent = { name: "", className: "" };
-  let userAnswers = { p1: {}, p2: {}, p3: {} };
+  let userAnswers = { p1: {}, p2: {}, p3: {}, p4Images: [] };
   let flaggedIds = new Set();
 
   const $ = (id) => document.getElementById(id);
@@ -310,7 +310,8 @@
     activeExam = getExamByKey(examIndex);
     examItems = activeExam.items;
     currentStudent = student;
-    userAnswers = answers || { p1: {}, p2: {}, p3: {} };
+    userAnswers = answers || { p1: {}, p2: {}, p3: {}, p4Images: [] };
+    if (!Array.isArray(userAnswers.p4Images)) userAnswers.p4Images = [];
     flaggedIds = new Set(Array.isArray(flagged) ? flagged : []);
     timeLeft = typeof remainingSec === "number" ? remainingSec : TOTAL_SEC;
     examStartTime = startTime || Date.now();
@@ -614,7 +615,48 @@
         });
       }
     } else {
-      area.innerHTML = `<div class="p4-note">✍️ <b>Phần Tự luận (3,0 điểm):</b> Học sinh trình bày lời giải chi tiết ra giấy, sau khi nộp bài bấm <b>Xem lời giải</b> để tự đối chiếu biểu điểm.</div>`;
+      const imgs = userAnswers.p4Images || [];
+      const thumbsHtml = imgs.map((url, idx) => `
+        <div style="position:relative;display:inline-block;">
+          <a href="${escapeHtml(url)}" target="_blank"><img src="${escapeHtml(url)}" style="height:86px;border-radius:8px;border:1px solid var(--border-strong);display:block;" /></a>
+          ${!isSubmitted ? `<button type="button" data-rm-p4img="${idx}" style="position:absolute;top:-6px;right:-6px;width:22px;height:22px;border-radius:50%;border:none;background:var(--danger);color:#fff;font-size:12px;cursor:pointer;">✕</button>` : ""}
+        </div>
+      `).join("");
+      area.innerHTML = `
+        <div class="p4-note">
+          <div style="margin-bottom:10px;">✍️ <b>Phần Tự luận:</b> Làm bài ra giấy rồi bấm nút bên dưới để chụp ảnh (hoặc chọn ảnh) gửi cho giáo viên chấm.</div>
+          ${!isSubmitted ? `
+            <label class="btn btn-blue" style="cursor:pointer;">
+              📷 Chụp / Chọn ảnh bài làm
+              <input type="file" id="p4PhotoInput" accept="image/*" multiple capture="environment" style="display:none;" />
+            </label>
+            <span id="p4UploadStatus" style="font-size:12.5px;color:var(--text-muted);margin-left:8px;"></span>
+          ` : ""}
+          <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px;">${thumbsHtml}</div>
+        </div>
+      `;
+      area.querySelectorAll("[data-rm-p4img]").forEach((btn) => {
+        btn.onclick = () => {
+          userAnswers.p4Images.splice(Number(btn.dataset.rmP4img), 1);
+          persistDraft();
+          renderCurrentQuestion();
+        };
+      });
+      const p4Inp = area.querySelector("#p4PhotoInput");
+      if (p4Inp) {
+        p4Inp.addEventListener("change", async (ev) => {
+          const files = Array.from(ev.target.files || []);
+          if (!files.length) return;
+          const st = area.querySelector("#p4UploadStatus");
+          if (st) st.textContent = "⏳ Đang nén & tải ảnh lên...";
+          for (const f of files) {
+            const url = await compressAndUploadStudentPhoto(f);
+            if (url) userAnswers.p4Images.push(url);
+          }
+          persistDraft();
+          renderCurrentQuestion();
+        });
+      }
     }
 
     $("qSolutionWrap").innerHTML = (isSubmitted && showSolutionsFlag && item.solution)
@@ -766,6 +808,8 @@
       attempt: prevRecords.length + 1,
       durationSec,
       score: total,
+      essayScore: 0,
+      essayImages: userAnswers.p4Images || [],
       tabSwitches,
       wrongIds,
       startTime: examStartTime,
@@ -916,20 +960,26 @@
     }
     body.innerHTML = filtered.map((r, i) => {
       const dur = `${Math.floor(r.durationSec / 60)}p${r.durationSec % 60}s`;
+      const essayBtn = (r.essayImages && r.essayImages.length)
+        ? `<button type="button" class="btn btn-blue" style="padding:4px 8px;font-size:12px;margin-right:4px;" data-essay-id="${escapeHtml(r.id)}">📷 TL (${r.essayImages.length})</button>`
+        : "";
       return `
         <tr>
           <td>${i + 1}</td>
           <td><b>${escapeHtml(r.name)}</b></td>
           <td>${escapeHtml(r.className)}</td>
           <td>Đề ${escapeHtml(r.examCode)}</td>
-          <td><b>${Number(r.score).toFixed(2)}</b></td>
+          <td><b>${Number(r.score).toFixed(2)}</b>${r.essayScore ? ` <small style="color:var(--accent-bright);">(+${r.essayScore} TL)</small>` : ""}</td>
           <td>${r.tabSwitches || 0}</td>
           <td>${fmtTime(r.timestamp)}</td>
           <td>${dur}</td>
-          <td><button type="button" class="btn btn-danger" style="padding:4px 9px;font-size:12px;" data-del-id="${escapeHtml(r.id)}">Xóa</button></td>
+          <td>${essayBtn}<button type="button" class="btn btn-danger" style="padding:4px 9px;font-size:12px;" data-del-id="${escapeHtml(r.id)}">Xóa</button></td>
         </tr>
       `;
     }).join("");
+    body.querySelectorAll("[data-essay-id]").forEach((btn) => {
+      btn.onclick = () => openEssayGradeModal(btn.dataset.essayId);
+    });
     body.querySelectorAll("[data-del-id]").forEach((btn) => {
       btn.onclick = () => {
         const id = btn.dataset.delId;
@@ -1096,16 +1146,21 @@
         break;
       }
 
-      // Nhận diện PHẦN I / II / III / IV
+      // Nhận diện PHẦN I / II / III / IV hoặc tiêu đề TỰ LUẬN đứng riêng
       const pm = rawTxt.match(/^PH[ẦA]N\s+(IV|III|II|I)\b/i);
       if (pm) {
         flushCur();
         currentPart = { I: 1, II: 2, III: 3, IV: 4 }[pm[1].toUpperCase()] || 1;
         continue;
       }
+      if (/^(?:[A-Z]\.|[IVX]+\.)?\s*T[ỰU]\s+LU[ẬA]N\b/i.test(rawTxt)) {
+        flushCur();
+        currentPart = 4;
+        continue;
+      }
 
-      // Nhận diện bắt đầu Câu hỏi mới: "Câu 1. [NB] ..."
-      const qm = rawTxt.match(/^Câu\s*0*(\d+)\s*[\.\:]\s*(.*)/i);
+      // Nhận diện bắt đầu Câu/Bài hỏi mới: "Câu 1. [NB] ..." hoặc "Bài 1."
+      const qm = rawTxt.match(/^(?:Câu|Bài)\s*0*(\d+)\s*[\.\:]\s*(.*)/i);
       if (qm) {
         flushCur();
         const qNum = Number(qm[1]);
@@ -1113,7 +1168,7 @@
         const level = lvlM ? (levelMap[lvlM[1].toUpperCase()] || lvlM[1]) : (currentPart === 4 ? "Tự luận" : "Toán học");
         const cleanHtml = elHtml
           .replace(/__OLM_OK__/g, "")
-          .replace(/^(\s*<[^>]+>)*\s*Câu\s*0*\d+\s*[\.\:]\s*/i, "")
+          .replace(/^(\s*<[^>]+>)*\s*(?:Câu|Bài)\s*0*\d+\s*[\.\:]\s*/i, "")
           .replace(/\[(NB|TH|VD|VDC|TF|TL)\]/gi, "")
           .replace(/^(\s*<\/(strong|b|em|i|span|u)>)+/gi, "")
           .trim();
@@ -1418,6 +1473,50 @@
     }
   }
 
+  function compressAndUploadStudentPhoto(file) {
+    return new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          const maxW = 1200;
+          const scale = img.width > maxW ? maxW / img.width : 1;
+          const c = document.createElement("canvas");
+          c.width = Math.round(img.width * scale);
+          c.height = Math.round(img.height * scale);
+          const ctx = c.getContext("2d");
+          ctx.fillStyle = "#ffffff";
+          ctx.fillRect(0, 0, c.width, c.height);
+          ctx.drawImage(img, 0, 0, c.width, c.height);
+          const dataUrl = c.toDataURL("image/jpeg", 0.78);
+          window.AppStorage.uploadExamImage(dataUrl, `essay_${Date.now()}.jpg`).then(resolve);
+        };
+        img.onerror = () => resolve(null);
+        img.src = reader.result;
+      };
+      reader.onerror = () => resolve(null);
+      reader.readAsDataURL(file);
+    });
+  }
+
+  let activeEssayRecordId = null;
+  function openEssayGradeModal(recordId) {
+    const rec = window.AppStorage.getRecords().find((r) => r.id === recordId);
+    if (!rec) return;
+    activeEssayRecordId = recordId;
+    const mcScore = Math.max(0, Number(rec.score) - Number(rec.essayScore || 0));
+    $("essayModalTitle").textContent = `📷 Bài Tự luận — ${rec.name} (${rec.className})`;
+    $("essayModalMeta").textContent = `Mã đề ${rec.examCode} • Điểm trắc nghiệm: ${mcScore.toFixed(2)}đ • Điểm Tự luận hiện tại: ${Number(rec.essayScore || 0).toFixed(2)}đ`;
+    $("essayScoreInput").value = rec.essayScore || "";
+    $("essaySaveStatus").textContent = "";
+    $("essayImagesGallery").innerHTML = (rec.essayImages || []).map((url, i) => `
+      <a href="${escapeHtml(url)}" target="_blank" style="display:block;">
+        <img src="${escapeHtml(url)}" alt="Ảnh bài làm ${i + 1}" style="max-width:100%;border-radius:10px;border:1px solid var(--border-strong);" />
+      </a>
+    `).join("");
+    $("essayGradeModal").style.display = "flex";
+  }
+
   async function handleImportFileChange(e) {
     const file = e.target.files?.[0];
     const status = $("importPreviewStatus");
@@ -1697,6 +1796,22 @@
     $("lbExamFilter").addEventListener("change", renderLeaderboardRows);
     $("closeLbBtn").onclick = () => { $("leaderboardModal").style.display = "none"; };
     $("closeRubricBtn").onclick = () => { $("rubricModal").style.display = "none"; };
+    $("closeEssayModalBtn").onclick = () => { $("essayGradeModal").style.display = "none"; };
+    $("saveEssayScoreBtn").onclick = async () => {
+      if (!activeEssayRecordId) return;
+      const rec = window.AppStorage.getRecords().find((r) => r.id === activeEssayRecordId);
+      if (!rec) return;
+      const essayPt = Math.max(0, Number($("essayScoreInput").value || 0));
+      const mcScore = Math.max(0, Number(rec.score) - Number(rec.essayScore || 0));
+      const newTotal = Math.round((mcScore + essayPt) * 100) / 100;
+      try {
+        await window.AppStorage.updateEssayScore(activeEssayRecordId, essayPt, newTotal);
+        $("essaySaveStatus").textContent = `✅ Đã lưu! Tổng điểm mới: ${newTotal.toFixed(2)}đ`;
+        renderLeaderboardRows();
+      } catch (err) {
+        $("essaySaveStatus").textContent = `❌ Lỗi lưu: ${err.message || err}`;
+      }
+    };
     $("messageModalCloseBtn").onclick = () => { $("messageModal").style.display = "none"; };
   });
 })();
