@@ -1353,8 +1353,9 @@
         if (!cur._hasUnderlineAns && cur.solution) {
           const solTxt = cur.solution.replace(/<[^>]+>/g, " ");
           const cm = solTxt.match(/Chọn\s+([A-D])\b/i);
-          if (cm) cur.answer = cm[1].toUpperCase();
+          if (cm) { cur.answer = cm[1].toUpperCase(); cur._hasUnderlineAns = true; }
         }
+        cur._ansDetected = Boolean(cur._hasUnderlineAns);
         delete cur._hasUnderlineAns;
       }
       if (cur.part === 2) {
@@ -1885,6 +1886,51 @@
     }).join("");
   }
 
+  // Hàm kiểm tra chất lượng nhận dạng file .docx (đủ phần, đáp án, phương án, hình ảnh)
+  function validateParsedDocx(parsed) {
+    const items = parsed.items || [];
+    const counts = { 1: 0, 2: 0, 3: 0, 4: 0 };
+    const warnings = [];
+    const p1Keys = [], p2Keys = [], p3Keys = [];
+
+    items.forEach((it) => {
+      counts[it.part] = (counts[it.part] || 0) + 1;
+      const tag = `P${it.part}.C${it.qNum}`;
+      if (it.part === 1) {
+        p1Keys.push(`${it.qNum}${it.answer}`);
+        const opts = it.options || [];
+        if (opts.length !== 4 || opts.some((o) => !o || o === "...")) warnings.push(`${tag}: thiếu phương án A/B/C/D`);
+        const norm = opts.map((o) => String(o).replace(/\s+/g, "").toLowerCase());
+        if (new Set(norm).size < opts.length) warnings.push(`${tag}: có phương án trùng nhau`);
+        if (it._ansDetected === false) warnings.push(`${tag}: chưa thấy gạch chân/tô đỏ/Chọn X (đang tạm là ${it.answer})`);
+      } else if (it.part === 2) {
+        p2Keys.push(`C${it.qNum}(${(it.answer || []).join("-")})`);
+        if ((it.answer || []).every((v) => v === "S")) warnings.push(`${tag}: cả 4 ý đều là Sai (kiểm tra gạch chân a–d)`);
+      } else if (it.part === 3) {
+        p3Keys.push(`C${it.qNum}(${String(it.answer || "").split("||")[0]})`);
+        if (!String(it.answer || "").trim()) warnings.push(`${tag}: trống đáp án Trả lời: [[...]]`);
+      }
+      if (/(như hình vẽ|hình bên|hình dưới đây|bảng biến thiên)/i.test(it.text || "") && !/<(img|svg)\b/i.test(it.text || "")) {
+        warnings.push(`${tag}: đề nhắc hình vẽ/BBT nhưng không thấy ảnh`);
+      }
+    });
+
+    const summaryHtml = `
+      <div style="margin-bottom:6px;color:var(--accent-bright);font-weight:700;">
+        ✅ Đọc chuẩn OLM: Khối ${escapeHtml(parsed.grade)} • ${items.length} câu (P1: ${counts[1]} | P2: ${counts[2]} | P3: ${counts[3]} | P4: ${counts[4]})
+      </div>
+      <div style="background:var(--surface);border:1px solid var(--border);border-radius:9px;padding:8px 10px;font-size:12.5px;line-height:1.6;">
+        ${p1Keys.length ? `<div><b>Đáp án P1:</b> ${escapeHtml(p1Keys.join(" · "))}</div>` : ""}
+        ${p2Keys.length ? `<div><b>Đáp án P2:</b> ${escapeHtml(p2Keys.join(" · "))}</div>` : ""}
+        ${p3Keys.length ? `<div><b>Đáp án P3:</b> ${escapeHtml(p3Keys.join(" · "))}</div>` : ""}
+      </div>
+      ${warnings.length
+        ? `<div style="margin-top:6px;color:var(--amber);font-size:12.5px;">⚠️ <b>${warnings.length} cảnh báo cần xem:</b> ${escapeHtml(warnings.slice(0, 5).join(" • "))}${warnings.length > 5 ? ` (+${warnings.length - 5}...)` : ""}</div>`
+        : `<div style="margin-top:6px;color:var(--accent-bright);font-size:12.5px;">🎯 Kiểm tra nhận dạng: 0 lỗi, 100% câu hỏi có đáp án hợp lệ!</div>`}
+    `;
+    return { counts, warnings, summaryHtml };
+  }
+
   async function handleImportFileChange(e) {
     const file = e.target.files?.[0];
     const status = $("importPreviewStatus");
@@ -1925,6 +1971,8 @@
         const parsed = parseOlmDocxHtml(compressedHtml);
         if (!parsed.items.length) throw new Error("Không tìm thấy cấu trúc 'Câu 1.' trong file Word (.docx).");
         const code = String(Date.now()).slice(-4);
+        const qaDocx = validateParsedDocx(parsed);
+        const cleanItems = parsed.items.map(({ _ansDetected, ...rest }) => rest);
         pendingImportedBundle = {
           bundleId: "bundle_" + Date.now(),
           title: defaultTitle,
@@ -1937,10 +1985,10 @@
             label: `📘 [Khối ${parsed.grade}] ${defaultTitle} (Mã ${code})`,
             maxScore: parsed.maxScore,
             hasPart4: parsed.hasPart4,
-            items: parsed.items
+            items: cleanItems
           }]
         };
-        status.textContent = `✅ Đọc chuẩn OLM thành công: Khối ${parsed.grade} • ${parsed.items.length} câu hỏi (tự nhận đáp án gạch chân, [[...]], [HDG] & hình ảnh). Bấm Lưu để đưa lên kho đề!`;
+        status.innerHTML = qaDocx.summaryHtml;
         saveBtn.disabled = false;
       } else {
         throw new Error("Chỉ hỗ trợ file Word (.docx) hoặc gói đề (.json).");
