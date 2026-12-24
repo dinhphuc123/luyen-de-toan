@@ -305,9 +305,19 @@ def main():
         raise RuntimeError("Không tìm thấy câu hỏi nào trong file đầu vào (kiểm tra định dạng 'Câu 1.').")
 
     bundle = generate_bundle(base_items, title=args.title, base_code=args.base_code, count=args.count)
+    # Chạy bộ kiểm định 4 lớp trước khi xuất file JSON
+    import sys
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    from api.generate_24 import validate_bundle
+    qa = validate_bundle(bundle)
+    if not qa["passed"]:
+        print(f"CANH BAO QA: Phat hien {qa['criticalCount']} loi nghiem trong:")
+        for e in qa["criticalErrors"]:
+            print("  -", e)
+        raise SystemExit(1)
     with open(args.out, "w", encoding="utf-8") as f:
         json.dump(bundle, f, ensure_ascii=False, indent=2)
-    print(f"Thanh cong! Da sinh {len(bundle['exams'])} ma de ({args.base_code}->{args.base_code + args.count - 1}), moi de {len(base_items)} cau -> {args.out}")
+    print(f"QA PASS 4 LOP ({qa['checkedExams']} de, {qa['checkedQuestions']} cau, {qa['warningCount']} canh bao) -> {args.out}")
 
 
 if __name__ == "__main__":

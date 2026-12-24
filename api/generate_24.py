@@ -147,6 +147,129 @@ def mutate_question(item: dict, seed: int) -> dict:
     return q
 
 
+# =========================================================================
+# BỘ HÀM KIỂM ĐỊNH 4 LỚP (ĐÁP ÁN • TÍNH TOÁN • HÌNH VẼ • BẢNG BIỂU)
+# =========================================================================
+def _verify_math_item(q: dict) -> list:
+    """Lớp 2: Tự tính toán lại độc lập bằng Python cho các dạng thay số."""
+    errs = []
+    txt = str(q.get("text", ""))
+    part = q.get("part")
+    ans = q.get("answer")
+    opts = q.get("options") or []
+    letters = ["A", "B", "C", "D"]
+    ans_opt = opts[letters.index(ans)] if (part == 1 and ans in letters and len(opts) == 4) else ""
+
+    # 1) Trọng tâm tam giác Oxy: A(ax;ay), B(bx;by), C(cx;cy)
+    m_g = re.search(r"A\((-?\d+);\s*(-?\d+)\).*?B\((-?\d+);\s*(-?\d+)\).*?C\((-?\d+);\s*(-?\d+)\).*?trọng tâm", txt, re.I)
+    if m_g and part == 1:
+        ax, ay, bx, by, cx, cy = map(int, m_g.groups())
+        if (ax + bx + cx) % 3 == 0 and (ay + by + cy) % 3 == 0:
+            gx, gy = (ax + bx + cx) // 3, (ay + by + cy) // 3
+            if f"({gx}; {gy})" not in ans_opt.replace(";", "; ") and f"({gx};{gy})" not in ans_opt.replace(" ", ""):
+                errs.append(f"Sai tính toán trọng tâm G({gx};{gy}) != {ans_opt}")
+
+    # 2) Độ dài vectơ MN trong Oxy
+    m_d = re.search(r"M\((-?\d+);\s*(-?\d+)\).*?N\((-?\d+);\s*(-?\d+)\).*?Độ dài", txt, re.I)
+    if m_d and part == 1:
+        mx, my, nx, ny = map(int, m_d.groups())
+        d = math.isqrt((nx - mx) ** 2 + (ny - my) ** 2)
+        if d * d == (nx - mx) ** 2 + (ny - my) ** 2 and str(d) not in ans_opt:
+            errs.append(f"Sai tính toán độ dài MN={d} != {ans_opt}")
+
+    # 3) Đẳng thức vectơ p*NA + q*NB = 0 tính NB
+    m_v = re.search(r"độ dài bằng \$?(\d+)\$?.*?\$?(\d+)\\overrightarrow\{NA\}\s*\+\s*(\d+)\\overrightarrow\{NB\}", txt)
+    if m_v and part == 3:
+        ab, p, q_c = map(int, m_v.groups())
+        if (p * ab) % (p + q_c) == 0:
+            nb = (p * ab) // (p + q_c)
+            if str(nb) != str(ans).strip():
+                errs.append(f"Sai tính toán NB={nb} != {ans}")
+
+    return errs
+
+
+def validate_bundle(bundle: dict) -> dict:
+    """Kiểm định 4 lớp toàn bộ 24 mã đề trước khi xuất."""
+    critical = []
+    warnings = []
+    exams = bundle.get("exams") or []
+    total_q = 0
+
+    for ex in exams:
+        code = ex.get("code", "?")
+        for it in ex.get("items") or []:
+            total_q += 1
+            part = it.get("part")
+            qnum = it.get("qNum")
+            tag = f"Đề {code} P{part}.C{qnum}"
+            txt = str(it.get("text", ""))
+            svg = str(it.get("svg", ""))
+            sol = re.sub(r"<[^>]+>", " ", str(it.get("solution", ""))).strip()
+            combined = txt + " " + svg
+
+            # --- LỚP 1: ĐÁP ÁN & PHƯƠNG ÁN ---
+            if part == 1:
+                opts = it.get("options") or []
+                ans = it.get("answer")
+                if len(opts) != 4 or any(not str(o).strip() or str(o).strip() == "..." for o in opts):
+                    critical.append(f"{tag}: Thiếu phương án A/B/C/D")
+                norm_opts = [re.sub(r"\s+", "", str(o)).lower() for o in opts]
+                if len(set(norm_opts)) < len(opts):
+                    critical.append(f"{tag}: Có 2 phương án trùng nhau")
+                if ans not in ("A", "B", "C", "D"):
+                    critical.append(f"{tag}: Đáp án không hợp lệ ({ans})")
+                cm = re.search(r"Chọn\s+([A-D])\b", sol, re.I)
+                if cm and cm.group(1).upper() != str(ans).upper():
+                    warnings.append(f"{tag}: Lệch đáp án ({ans}) vs lời giải (Chọn {cm.group(1).upper()})")
+            elif part == 2:
+                ans = it.get("answer")
+                stmts = it.get("statements") or []
+                if len(stmts) != 4 or not isinstance(ans, list) or len(ans) != 4 or any(v not in ("Đ", "S") for v in ans):
+                    critical.append(f"{tag}: Phần II thiếu 4 mệnh đề hoặc đáp án Đ/S lỗi")
+            elif part == 3:
+                ans = str(it.get("answer", "")).strip()
+                if not ans or "nan" in ans.lower() or "undefined" in ans.lower():
+                    critical.append(f"{tag}: Đáp án Phần III trống hoặc lỗi ({ans})")
+
+            # --- LỚP 2: TÍNH TOÁN LẠI BẰNG PYTHON ---
+            for merr in _verify_math_item(it):
+                critical.append(f"{tag}: {merr}")
+
+            # --- LỚP 3: HÌNH VẼ (SVG & IMG) ---
+            if "<svg" in combined and "</svg>" not in combined:
+                critical.append(f"{tag}: Thẻ <svg> bị lỗi thiếu </svg>")
+            for src in re.findall(r'<img[^>]+src="([^"]*)"', combined, re.I):
+                if not src.strip() or "undefined" in src.lower():
+                    critical.append(f"{tag}: Ảnh <img> có src rỗng/lỗi")
+            if re.search(r"(như hình vẽ|hình bên|hình dưới đây|bảng biến thiên)", txt, re.I) and ("<svg" not in combined and "<img" not in combined):
+                warnings.append(f"{tag}: Đề nhắc hình vẽ/BBT nhưng không thấy ảnh/SVG")
+
+            # --- LỚP 4: BẢNG BIỂU HTML ---
+            if "<table" in txt:
+                if "</table>" not in txt:
+                    critical.append(f"{tag}: Thẻ <table> thiếu </table>")
+                rows = re.findall(r"<tr\b[^>]*>([\s\S]*?)</tr>", txt, re.I)
+                if len(rows) < 2:
+                    warnings.append(f"{tag}: Bảng số liệu có ít hơn 2 hàng")
+                else:
+                    col_counts = [len(re.findall(r"<t[hd]\b", r, re.I)) for r in rows]
+                    if len(set(col_counts)) > 1:
+                        warnings.append(f"{tag}: Số cột các hàng trong bảng không đều ({col_counts})")
+                if "NaN" in txt or "undefined" in txt:
+                    critical.append(f"{tag}: Bảng chứa giá trị NaN/undefined")
+
+    return {
+        "passed": len(critical) == 0,
+        "checkedExams": len(exams),
+        "checkedQuestions": total_q,
+        "criticalCount": len(critical),
+        "warningCount": len(warnings),
+        "criticalErrors": critical[:15],
+        "warnings": warnings[:15]
+    }
+
+
 def build_24_bundle(payload: dict) -> dict:
     title = str(payload.get("title") or "Bộ đề mới")
     grade = str(payload.get("grade") or "12")
@@ -169,7 +292,7 @@ def build_24_bundle(payload: dict) -> dict:
             "items": mutated
         })
 
-    return {
+    bundle = {
         "bundleId": f"bundle_{grade}_{base_code}_{count}",
         "title": f"{title} ({count} mã đề)",
         "grade": grade,
@@ -177,6 +300,8 @@ def build_24_bundle(payload: dict) -> dict:
         "maxScore": max_score,
         "exams": exams
     }
+    bundle["qaReport"] = validate_bundle(bundle)
+    return bundle
 
 
 class handler(BaseHTTPRequestHandler):
@@ -185,8 +310,10 @@ class handler(BaseHTTPRequestHandler):
             length = int(self.headers.get("Content-Length", 0))
             body = json.loads(self.rfile.read(length).decode("utf-8"))
             bundle = build_24_bundle(body)
+            qa = bundle.get("qaReport", {})
+            status_code = 200 if qa.get("passed", True) else 422
             resp = json.dumps(bundle, ensure_ascii=False).encode("utf-8")
-            self.send_response(200)
+            self.send_response(status_code)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Access-Control-Allow-Origin", "*")
             self.end_headers()

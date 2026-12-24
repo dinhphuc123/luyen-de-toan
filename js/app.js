@@ -2112,9 +2112,18 @@
               items: baseEx.items
             })
           });
+          if (resp.status === 422) {
+            const bad = await resp.json();
+            const errs = (bad.qaReport?.criticalErrors || []).slice(0, 3).join("; ");
+            status.textContent = `❌ Python QA chặn xuất đề vì phát hiện lỗi nghiêm trọng: ${errs}`;
+            btn.disabled = false;
+            return;
+          }
           if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
           toSave = await resp.json();
-          status.textContent = `🐍 Python đã sinh xong 24 mã đề (${baseCode}–${baseCode + 23}). Đang lưu lên Supabase...`;
+          const qa = toSave.qaReport;
+          const qaMsg = qa ? ` (✅ QA 4 lớp: ${qa.checkedQuestions} câu chuẩn, ${qa.warningCount} cảnh báo)` : "";
+          status.textContent = `🐍 Python đã sinh xong 24 mã đề (${baseCode}–${baseCode + 23})${qaMsg}. Đang lưu lên Supabase...`;
         } catch (pyErr) {
           // Dự phòng khi chạy cục bộ (không có Vercel Python API): tự tráo 24 mã đề trên trình duyệt
           const exams24 = [];
