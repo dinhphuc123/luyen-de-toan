@@ -10,6 +10,7 @@
   const TOTAL_SEC = (CFG.examDurationMinutes || 90) * 60;
   const THEME_KEY = "toan12_hk1_theme_v2";
   const GRADE_KEY = "toan12_selected_grade_v2";
+  const PENDING_SUBMIT_KEY = "toan12_pending_submit_v2";
 
   // --- Trạng thái phiên làm bài ---
   let activeExam = null;
@@ -919,6 +920,11 @@
     };
 
     const saved = await validateAndVerifySubmission(lastSubmitPayload);
+    if (!saved.cloudSaved && (CFG.storageMode === "supabase" && CFG.supabase?.url)) {
+      try { localStorage.setItem(PENDING_SUBMIT_KEY, JSON.stringify(lastSubmitPayload)); } catch {}
+    } else {
+      try { localStorage.removeItem(PENDING_SUBMIT_KEY); } catch {}
+    }
     isSubmitting = false;
     if (subBtn) { subBtn.disabled = false; subBtn.textContent = "✔ Nộp bài"; }
 
@@ -1351,8 +1357,32 @@
       }));
       const wb = XLSX.utils.book_new();
       const ws = XLSX.utils.json_to_sheet(rows);
-      XLSX.utils.book_append_sheet(wb, ws, "KetQuaThi");
-      XLSX.writeFile(wb, `KetQua_Toan12_HK1_${new Date().toISOString().slice(0, 10)}.xlsx`);
+      XLSX.utils.book_append_sheet(wb, ws, "BangDiem");
+
+      // Sheet 2: Báo cáo Phổ điểm & Top câu sai nhiều nhất cho Tổ chuyên môn
+      const n = records.length;
+      const avg = (records.reduce((s, r) => s + Number(r.score), 0) / n).toFixed(2);
+      const max = Math.max(...records.map((r) => Number(r.score))).toFixed(2);
+      const cLow = records.filter((r) => Number(r.score) < 5).length;
+      const cAvg = records.filter((r) => Number(r.score) >= 5 && Number(r.score) < 6.5).length;
+      const cMid = records.filter((r) => Number(r.score) >= 6.5 && Number(r.score) < 8).length;
+      const cHi = records.filter((r) => Number(r.score) >= 8).length;
+      const missCounts = {};
+      records.forEach((r) => (r.wrongIds || []).forEach((q) => { missCounts[q] = (missCounts[q] || 0) + 1; }));
+      const topMissed = Object.entries(missCounts).sort((a, b) => b[1] - a[1]).slice(0, 10);
+
+      const summaryRows = [
+        { "Hạng mục": "Tổng số bài", "Giá trị": n, "Tỷ lệ": "100%" },
+        { "Hạng mục": "Điểm trung bình", "Giá trị": avg, "Tỷ lệ": "" },
+        { "Hạng mục": "Điểm cao nhất", "Giá trị": max, "Tỷ lệ": "" },
+        { "Hạng mục": "Giỏi (≥ 8,0)", "Giá trị": cHi, "Tỷ lệ": `${Math.round((cHi / n) * 100)}%` },
+        { "Hạng mục": "Khá (6,5 – 7,9)", "Giá trị": cMid, "Tỷ lệ": `${Math.round((cMid / n) * 100)}%` },
+        { "Hạng mục": "Trung bình (5,0 – 6,4)", "Giá trị": cAvg, "Tỷ lệ": `${Math.round((cAvg / n) * 100)}%` },
+        { "Hạng mục": "Yếu (< 5,0)", "Giá trị": cLow, "Tỷ lệ": `${Math.round((cLow / n) * 100)}%` },
+        ...topMissed.map(([q, cnt]) => ({ "Hạng mục": `Câu sai nhiều: Câu ${q}`, "Giá trị": `${cnt} lượt sai`, "Tỷ lệ": `${Math.round((cnt / n) * 100)}%` }))
+      ];
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(summaryRows), "BaoCaoThongKe");
+      XLSX.writeFile(wb, `BaoCao_KetQua_Toan_${new Date().toISOString().slice(0, 10)}.xlsx`);
     } catch (e) {
       showMessage("Lỗi xuất Excel", "Không thể tải thư viện SheetJS. Vui lòng kiểm tra kết nối mạng.");
     }
@@ -1902,6 +1932,43 @@
     w.document.close();
   }
 
+  function printAnswerKeyToPdf(ex, title) {
+    if (!ex?.items?.length) return;
+    const w = window.open("", "_blank");
+    if (!w) { showMessage("Chặn Popup", "Vui lòng cho phép mở cửa sổ mới để in đáp án."); return; }
+    const p1 = ex.items.filter((i) => i.part === 1);
+    const p2 = ex.items.filter((i) => i.part === 2);
+    const p3 = ex.items.filter((i) => i.part === 3);
+    const quickP1 = p1.length ? `<table><tr><th>Câu</th>${p1.map((i) => `<th>${i.qNum}</th>`).join("")}</tr><tr><th>Đáp án</th>${p1.map((i) => `<td><b>${escapeHtml(i.answer)}</b></td>`).join("")}</tr></table>` : "";
+    const quickP2 = p2.length ? `<div style="margin:8px 0;"><b>Phần II:</b> ${p2.map((i) => `Câu ${i.qNum}: <b>${(i.answer || []).join(" – ")}</b>`).join(" &nbsp;|&nbsp; ")}</div>` : "";
+    const quickP3 = p3.length ? `<div style="margin:8px 0;"><b>Phần III:</b> ${p3.map((i) => `Câu ${i.qNum}: <b>${escapeHtml(String(i.answer || "").split("||")[0])}</b>`).join(" &nbsp;|&nbsp; ")}</div>` : "";
+    const sols = ex.items.filter((i) => i.solution).map((i) => `<div style="margin-bottom:10px;"><b>Phần ${i.part} – Câu ${i.qNum}:</b> ${i.solution}</div>`).join("");
+    w.document.write(`<!doctype html><html lang="vi"><head><meta charset="utf-8"/><title>Đáp án Mã đề ${ex.code}</title>
+      <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css"/>
+      <script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"><\/script>
+      <script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"><\/script>
+      <style>body{font-family:'Times New Roman',serif;font-size:13pt;line-height:1.5;color:#000;max-width:820px;margin:18px auto;padding:0 16px;}table{border-collapse:collapse;width:100%;margin:8px 0;}th,td{border:1px solid #000;padding:4px 6px;text-align:center;}</style>
+      </head><body>
+      <h3 style="text-align:center;margin:0 0 10px;">ĐÁP ÁN &amp; HƯỚNG DẪN GIẢI — ${escapeHtml(title || "ĐỀ TOÁN")} (MÃ ĐỀ ${escapeHtml(ex.code)})</h3>
+      ${quickP1}${quickP2}${quickP3}<hr/><h4>HƯỚNG DẪN GIẢI CHI TIẾT</h4>${sols || "<i>Chưa có lời giải chi tiết.</i>"}
+      <script>window.onload=function(){if(window.renderMathInElement){renderMathInElement(document.body,{delimiters:[{left:'$$',right:'$$',display:true},{left:'$',right:'$',display:false}],throwOnError:false});}setTimeout(function(){window.print();},450);};<\/script>
+      </body></html>`);
+    w.document.close();
+  }
+
+  async function autoSyncOfflineSubmission() {
+    if (!navigator.onLine) return;
+    let pending = null;
+    try { pending = JSON.parse(localStorage.getItem(PENDING_SUBMIT_KEY) || "null"); } catch {}
+    if (!pending || !pending.name) return;
+    const res = await window.AppStorage.saveResult(pending);
+    if (res.cloudSaved) {
+      try { localStorage.removeItem(PENDING_SUBMIT_KEY); } catch {}
+      const row = $("submitReceiptRow");
+      if (row) row.innerHTML = `<span style="color:var(--accent-bright);font-weight:700;">✅ Đã tự động đồng bộ khi có mạng! Mã biên lai: #${escapeHtml(res.receiptId)}</span>`;
+    }
+  }
+
   let aeBundle = null;
   async function openAnswerEditor(bundleId) {
     const b = window.AppStorage.getCustomBundles().find((x) => x.bundleId === bundleId);
@@ -2150,7 +2217,8 @@
       }
     };
     window.addEventListener("offline", syncOnlineBanner);
-    window.addEventListener("online", syncOnlineBanner);
+    window.addEventListener("online", () => { syncOnlineBanner(); autoSyncOfflineSubmission(); });
+    autoSyncOfflineSubmission();
 
     // Bottom Sheet Phiếu trả lời trên Mobile
     window.closeQuestionSheet = function () {
@@ -2302,6 +2370,11 @@
       if (!aeBundle) return;
       const ex = aeBundle.exams?.[Number($("aeExamSelect").value || 0)];
       if (ex) printExamToPdf(ex, aeBundle.title);
+    };
+    $("printKeyBtn").onclick = () => {
+      if (!aeBundle) return;
+      const ex = aeBundle.exams?.[Number($("aeExamSelect").value || 0)];
+      if (ex) printAnswerKeyToPdf(ex, aeBundle.title);
     };
     $("closeEsBtn").onclick = () => { $("examSettingsModal").style.display = "none"; };
     $("saveEsBtn").onclick = async () => {
