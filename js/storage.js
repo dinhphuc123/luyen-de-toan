@@ -435,21 +435,25 @@
     if (mode === "supabase" && cfg().supabase?.url && cfg().supabase?.anonKey) {
       const sb = cfg().supabase;
       const tbl = sb.examsTable || "toan12_custom_exams";
-      try {
-        const res = await fetch(`${sb.url.replace(/\/$/, "")}/rest/v1/${tbl}?bundle_id=eq.${encodeURIComponent(bundleId)}`, {
-          method: "DELETE",
-          headers: sbHeaders(sb)
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}: ${await res.text()}`);
-      } catch (e) { console.warn("Lỗi xóa kho đề trên Supabase:", e); }
+      const res = await fetch(`${sb.url.replace(/\/$/, "")}/rest/v1/${tbl}?bundle_id=eq.${encodeURIComponent(bundleId)}`, {
+        method: "DELETE",
+        headers: sbHeaders(sb, { Prefer: "return=representation" })
+      });
+      if (!res.ok) {
+        return { error: `HTTP ${res.status}: ${await res.text()}` };
+      }
+      const deleted = await res.json().catch(() => []);
+      if (!Array.isArray(deleted) || deleted.length === 0) {
+        return { error: "RLS_OR_EXPIRED" };
+      }
     } else if (mode === "firebase" && fbState.ready && target?.docId) {
       try {
         await fbState.deleteDoc(fbState.doc(fbState.db, "toan12_custom_exams", target.docId));
-      } catch (e) { console.warn("Lỗi xóa kho đề trên Firebase:", e); }
+      } catch (e) { return { error: String(e.message || e) }; }
     }
     bundlesCache = bundlesCache.filter(b => b.bundleId !== bundleId);
     writeLocalBundles(bundlesCache);
-    return target;
+    return { removed: target };
   }
 
   function getCustomBundles() {

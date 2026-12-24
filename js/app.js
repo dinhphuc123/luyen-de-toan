@@ -1295,9 +1295,21 @@
     });
     body.querySelectorAll("[data-del-bundle]").forEach((btn) => {
       btn.onclick = async () => {
-        const removed = await window.AppStorage.deleteCustomBundle(btn.dataset.delBundle);
-        if (removed?.exams && window.CUSTOM_EXAMS) {
-          removed.exams.forEach((ex) => { delete window.CUSTOM_EXAMS[String(ex.code)]; });
+        btn.disabled = true;
+        const res = await window.AppStorage.deleteCustomBundle(btn.dataset.delBundle);
+        if (res?.error) {
+          btn.disabled = false;
+          if (res.error === "RLS_OR_EXPIRED" || res.error.includes("401")) {
+            window.AppStorage.adminSignOut();
+            isAdmin = false;
+            showMessage("Cần đăng nhập lại", "🔒 Phiên đăng nhập Giáo viên đã hết hạn (hoặc thiếu quyền DELETE). Bấm ⚙️ để đăng nhập lại bằng Email + Mật khẩu Giáo viên rồi bấm Xóa lại!");
+          } else {
+            showMessage("Lỗi xóa đề", "❌ " + res.error);
+          }
+          return;
+        }
+        if (res?.removed?.exams && window.CUSTOM_EXAMS) {
+          res.removed.exams.forEach((ex) => { delete window.CUSTOM_EXAMS[String(ex.code)]; });
         }
         renderCustomBundlesTable();
         populateExamSelector();
