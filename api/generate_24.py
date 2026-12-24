@@ -116,7 +116,8 @@ def mutate_question(item: dict, seed: int) -> dict:
         q["solution"] = f"Ta có ${p}(\\overrightarrow{{NB}} + \\overrightarrow{{BA}}) + {q_coef}\\overrightarrow{{NB}} = \\vec{{0}} \\Leftrightarrow {p + q_coef}\\overrightarrow{{NB}} = {p}\\overrightarrow{{AB}} \\Rightarrow NB = \\dfrac{{{p}}}{{{p + q_coef}}}\\cdot {ab} = {nb}$ cm."
         return q
 
-    # ==================== TOÁN 12 (Oxyz, Tiệm cận, Thống kê) ====================
+    # ==================== TOÁN 12 (Oxyz, Tiệm cận, Thống kê, Cực trị) ====================
+    # 7. Phép toán vectơ a +/- b trong Oxyz
     if q.get("part") == 1 and "oxyz" in low and "vectơ" in low and ("\\vec{a}" in txt and "\\vec{b}" in txt):
         ax, ay, az = rng.randint(-4, 5), rng.randint(-4, 5), rng.randint(-4, 5)
         bx, by, bz = rng.randint(-3, 4), rng.randint(-3, 4), rng.randint(-3, 4)
@@ -131,6 +132,68 @@ def mutate_question(item: dict, seed: int) -> dict:
             rng
         )
         q["solution"] = f"Ta có $\\vec{{a}} {op} \\vec{{b}} = ({rx}; {ry}; {rz})$."
+        return q
+
+    # 8. Trung điểm I trong Oxyz (tọa độ luôn nguyên đẹp)
+    if q.get("part") == 1 and "oxyz" in low and "trung điểm" in low:
+        ix, iy, iz = rng.randint(-3, 4), rng.randint(-3, 4), rng.randint(-3, 4)
+        dx, dy, dz = rng.randint(1, 4), rng.randint(1, 4), rng.randint(1, 4)
+        ax, ay, az = ix - dx, iy - dy, iz - dz
+        bx, by, bz = ix + dx, iy + dy, iz + dz
+        q["text"] = f"Trong không gian $Oxyz$, cho hai điểm $A({ax}; {ay}; {az})$ và $B({bx}; {by}; {bz})$. Trung điểm $I$ của đoạn thẳng $AB$ có tọa độ là"
+        q["options"], q["answer"] = _shuffle_mcq(
+            f"$({ix}; {iy}; {iz})$.",
+            [f"$({ax + bx}; {ay + by}; {az + bz})$.", f"$({bx - ax}; {by - ay}; {bz - az})$.", f"$({ix + 1}; {iy - 1}; {iz})$."],
+            rng
+        )
+        q["solution"] = f"Trung điểm $I$ có tọa độ $\\left(\\dfrac{{{ax}+{bx}}}{{2}}; \\dfrac{{{ay}+{by}}}{{2}}; \\dfrac{{{az}+{bz}}}{{2}}\\right) = ({ix}; {iy}; {iz})$."
+        return q
+
+    # 9. Tiệm cận ngang / đứng của hàm phân thức y = (ax + b)/(x - c)
+    if q.get("part") == 1 and ("tiệm cận ngang" in low or "tiệm cận đứng" in low) and "hình" not in low and "bảng" not in low:
+        a = rng.choice([-3, -2, 2, 3, 4])
+        c = rng.choice([1, 2, 3, 4, 5])
+        while c == a:
+            c = rng.choice([1, 2, 3, 4, 5])
+        b = rng.choice([-3, -1, 1, 2, 3])
+        if a * c + b == 0:
+            b += 1
+        b_str = f"+ {b}" if b > 0 else f"- {abs(b)}"
+        is_tcn = "ngang" in low
+        q["text"] = f"Phương trình đường tiệm cận {'ngang' if is_tcn else 'đứng'} của đồ thị hàm số $y = \\dfrac{{{a}x {b_str}}}{{x - {c}}}$ là"
+        correct = f"$y = {a}$." if is_tcn else f"$x = {c}$."
+        dis = [f"$x = {c}$.", f"$x = {a}$.", f"$y = {c}$.", f"$y = {-a}$.", f"$x = {-c}$."]
+        q["options"], q["answer"] = _shuffle_mcq(correct, dis, rng)
+        q["solution"] = f"Đường tiệm cận {'ngang là $y = ' + str(a) + '$' if is_tcn else 'đứng là $x = ' + str(c) + '$'}."
+        return q
+
+    # 10. Độ lệch chuẩn từ phương sai (số thập phân chính phương đẹp)
+    if q.get("part") == 1 and "phương sai" in low and "độ lệch chuẩn" in low:
+        s_val = rng.choice([0.2, 0.3, 0.4, 0.5, 0.6, 0.8, 1.2])
+        v_val = round(s_val * s_val, 2)
+        v_str = f"{v_val:.2f}".replace(".", "{,}")
+        s_str = f"{s_val:.1f}".replace(".", "{,}")
+        q["text"] = f"Cho một mẫu số liệu ghép nhóm có phương sai bằng ${v_str}$. Độ lệch chuẩn của mẫu số liệu ghép nhóm đã cho bằng"
+        q["options"], q["answer"] = _shuffle_mcq(
+            f"${s_str}$.",
+            [f"${(v_val / 2):.3f}$.".replace(".", "{,}"), f"${(s_val / 10):.2f}$.".replace(".", "{,}"), f"${(v_val * v_val):.4f}$.".replace(".", "{,}")],
+            rng
+        )
+        q["solution"] = f"Độ lệch chuẩn là $s = \\sqrt{{{v_str}}} = {s_str}$."
+        return q
+
+    # 11. Phần III: Số điểm cực trị từ f'(x) = x(x^2 - k^2)
+    if q.get("part") == 3 and "cực trị" in low and "f'(x)" in txt:
+        k_val = rng.choice([2, 3, 4, 5, 6])
+        use_even = rng.choice([True, False])
+        if use_even:
+            q["text"] = f"Cho hàm số $y = f(x)$ có đạo hàm $f'(x) = x^2(x^2 - {k_val * k_val}),\\; \\forall x \\in \\mathbb{{R}}$. Hàm số $y = f(x)$ có tất cả bao nhiêu điểm cực trị?"
+            q["answer"] = "2"
+            q["solution"] = f"$f'(x) = 0$ có nghiệm bội chẵn $x = 0$ và 2 nghiệm đơn $x = \\pm {k_val}$ nên có $2$ điểm cực trị."
+        else:
+            q["text"] = f"Cho hàm số $y = f(x)$ có đạo hàm $f'(x) = x(x^2 - {k_val * k_val}),\\; \\forall x \\in \\mathbb{{R}}$. Hàm số $y = f(x)$ có tất cả bao nhiêu điểm cực trị?"
+            q["answer"] = "3"
+            q["solution"] = f"$f'(x) = 0$ có 3 nghiệm đơn $x \\in \\{{-{k_val}; 0; {k_val}\\}}$ nên có $3$ điểm cực trị."
         return q
 
     # ==================== LỚP 2: TRÁO PHƯƠNG ÁN A/B/C/D ====================
@@ -270,6 +333,35 @@ def validate_bundle(bundle: dict) -> dict:
     }
 
 
+def _balanced_letters(n: int, rng: random.Random) -> list:
+    """Sinh chuỗi đáp án cân bằng (3A-3B-3C-3D với n=12) và không có 3 chữ cái giống nhau liên tiếp."""
+    letters = ["A", "B", "C", "D"]
+    seq = [letters[i % 4] for i in range(n)]
+    for _ in range(40):
+        rng.shuffle(seq)
+        if not any(i >= 2 and seq[i] == seq[i - 1] == seq[i - 2] for i in range(n)):
+            return seq
+    return seq
+
+
+def _place_answer_at(q: dict, target_letter: str, rng: random.Random):
+    """Đặt phương án đúng của câu Phần I vào đúng vị trí target_letter (A/B/C/D) và đồng bộ lời giải."""
+    letters = ["A", "B", "C", "D"]
+    opts = q.get("options") or []
+    if len(opts) != 4 or target_letter not in letters:
+        return
+    cur_idx = letters.index(q["answer"]) if q.get("answer") in letters else 0
+    correct_opt = opts[cur_idx]
+    others = [opts[i] for i in range(4) if i != cur_idx]
+    rng.shuffle(others)
+    t_idx = letters.index(target_letter)
+    others.insert(t_idx, correct_opt)
+    q["options"] = others
+    q["answer"] = target_letter
+    if q.get("solution"):
+        q["solution"] = re.sub(r"(Chọn\s+)[A-D](\.?)", rf"\g<1>{target_letter}\g<2>", q["solution"])
+
+
 def build_24_bundle(payload: dict) -> dict:
     title = str(payload.get("title") or "Bộ đề mới")
     grade = str(payload.get("grade") or "12")
@@ -282,14 +374,40 @@ def build_24_bundle(payload: dict) -> dict:
     exams = []
     for k in range(count):
         code = str(base_code + k)
+        rng = random.Random(base_code * 1000 + k * 131)
         mutated = [mutate_question(it, seed=base_code * 1000 + k * 97 + idx) for idx, it in enumerate(base_items)]
+
+        # 1) Tráo thứ tự câu hỏi Phần I + cân bằng đáp án 3A-3B-3C-3D (không 3 câu liên tiếp trùng)
+        p1 = [q for q in mutated if q.get("part") == 1]
+        p2 = [q for q in mutated if q.get("part") == 2]
+        p3 = [q for q in mutated if q.get("part") == 3]
+        p4 = [q for q in mutated if q.get("part") == 4]
+
+        rng.shuffle(p1)
+        targets = _balanced_letters(len(p1), rng)
+        for idx, q in enumerate(p1):
+            q["qNum"] = idx + 1
+            q["id"] = f"p1_{idx + 1}"
+            _place_answer_at(q, targets[idx], rng)
+
+        # 2) Tráo 4 mệnh đề a/b/c/d trong từng câu Phần II
+        for q in p2:
+            stmts = q.get("statements") or []
+            ans = q.get("answer") or []
+            if len(stmts) == 4 and len(ans) == 4:
+                paired = list(zip(stmts, ans))
+                rng.shuffle(paired)
+                ls = ["a", "b", "c", "d"]
+                q["statements"] = [{"letter": ls[i], "text": paired[i][0]["text"]} for i in range(4)]
+                q["answer"] = [paired[i][1] for i in range(4)]
+
         exams.append({
             "code": code,
             "grade": grade,
             "label": f"📘 [Khối {grade}] {title} — Mã {code}",
             "maxScore": max_score,
             "hasPart4": has_p4,
-            "items": mutated
+            "items": p1 + p2 + p3 + p4
         })
 
     bundle = {
