@@ -1154,19 +1154,27 @@
         continue;
       }
 
-      // Phần I: Phương án A. B. C. D. (nhận diện gạch chân <w:u> qua __OLM_OK__ hoặc <u>)
+      // Phần I: Phương án A. B. C. D. (hỗ trợ cả 4 dòng riêng, 2 dòng A-B / C-D, hoặc cả 4 trên 1 dòng!)
       const cleanRaw = rawTxt.replace(/__OLM_OK__/g, "").trim();
-      const optM = cleanRaw.match(/^([A-D])\.\s*(.*)/);
-      if (optM && cur.part === 1) {
-        const letter = optM[1];
-        const isCorrect = elHtml.includes("__OLM_OK__") || /<u>[^<]*[A-D]\.?[^<]*<\/u>/i.test(elHtml);
-        if (isCorrect) cur.answer = letter;
-        const optHtml = elHtml
-          .replace(/__OLM_OK__/g, "")
-          .replace(/^(\s*<[^>]+>)*\s*[A-D]\.\s*(<\/[^>]+>\s*)*/i, "")
-          .replace(/^(\s*<\/(strong|b|em|i|span|u)>)+/gi, "")
-          .trim();
-        cur.options.push(optHtml || optM[2]);
+      if (cur.part === 1 && /^[A-D]\.\s*/.test(cleanRaw)) {
+        const chunks = elHtml
+          .split(/(?=(?:<(?:strong|b|u|span)[^>]*>\s*)*(?:__OLM_OK__)?\s*[A-D]\.\s*)/g)
+          .map((s) => s.trim())
+          .filter((s) => /^[<\s]*(?:<(?:strong|b|u|span)[^>]*>\s*)*(?:__OLM_OK__)?\s*[A-D]\./.test(s));
+        for (const ch of chunks) {
+          const chTxt = ch.replace(/<[^>]+>/g, "").replace(/__OLM_OK__/g, "").trim();
+          const lm = chTxt.match(/^([A-D])\.\s*(.*)/);
+          if (!lm) continue;
+          const letter = lm[1];
+          const isCorrect = ch.includes("__OLM_OK__") || /<u>[^<]*[A-D]\.?[^<]*<\/u>/i.test(ch);
+          if (isCorrect) cur.answer = letter;
+          const optHtml = ch
+            .replace(/__OLM_OK__/g, "")
+            .replace(/^(\s*<[^>]+>)*\s*[A-D]\.\s*(<\/[^>]+>\s*)*/i, "")
+            .replace(/^(\s*<\/(strong|b|em|i|span|u)>)+/gi, "")
+            .trim();
+          cur.options.push(optHtml || lm[2]);
+        }
         continue;
       }
 
