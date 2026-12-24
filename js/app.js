@@ -18,6 +18,8 @@
   let currentIndex = 0;
   let isStarted = false;
   let isSubmitted = false;
+  let isSubmitting = false;
+  let lastSubmitPayload = null;
   let showSolutionsFlag = false;
   let onlyWrongFilter = false;
   let timerInterval = null;
@@ -853,9 +855,24 @@
     }
   }
 
+  // Hàm kiểm tra tính hợp lệ & xác nhận nộp bài lên Supabase (chống nộp đúp + biên lai + gửi lại khi rớt mạng)
+  async function validateAndVerifySubmission(payload) {
+    if (!payload.name || !payload.className || !payload.examCode) {
+      throw new Error("Thiếu thông tin Họ tên, Lớp hoặc Mã đề.");
+    }
+    if (!Number.isFinite(payload.score) || payload.score < 0 || payload.score > 10) {
+      throw new Error("Điểm số không hợp lệ.");
+    }
+    return await window.AppStorage.saveResult(payload);
+  }
+
   async function finalizeSubmit() {
+    if (isSubmitted || isSubmitting) return;
+    isSubmitting = true;
+    const subBtn = $("submitBtn");
+    if (subBtn) { subBtn.disabled = true; subBtn.textContent = "⏳ Đang nộp bài..."; }
+
     isSubmitted = true;
-    showSolutionsFlag = true;
     clearInterval(timerInterval);
     window.AppStorage.clearDraft();
     if ($("resumeDraftBox")) $("resumeDraftBox").style.display = "none";
@@ -876,7 +893,7 @@
       (r) => r.name.toLowerCase() === currentStudent.name.toLowerCase() && r.className.toLowerCase() === currentStudent.className.toLowerCase()
     );
 
-    const saved = await window.AppStorage.saveResult({
+    lastSubmitPayload = {
       name: currentStudent.name,
       className: currentStudent.className,
       examCode: activeExam.code,
@@ -890,9 +907,18 @@
       wrongIds,
       startTime: examStartTime,
       timestamp: Date.now()
-    });
+    };
 
-    const storageNote = saved.mode === "local" ? "Đã lưu cục bộ trên máy" : `Đã đồng bộ lên ${saved.mode.toUpperCase()}`;
+    const saved = await validateAndVerifySubmission(lastSubmitPayload);
+    isSubmitting = false;
+    if (subBtn) { subBtn.disabled = false; subBtn.textContent = "✔ Nộp bài"; }
+
+    const needCloud = (CFG.storageMode === "supabase" && CFG.supabase?.url && CFG.supabase?.anonKey);
+    const receiptHtml = saved.cloudSaved
+      ? `<span style="color:var(--accent-bright);font-weight:700;">✅ Đã xác nhận nộp bài lên hệ thống • Mã biên lai: #${escapeHtml(saved.receiptId)} (${fmtTime(lastSubmitPayload.timestamp)})</span>`
+      : (needCloud
+          ? `<span style="color:var(--amber);font-weight:700;">⚠️ Rớt mạng lúc gửi lên hệ thống (${escapeHtml(saved.error || "lỗi mạng")}). Bài đã lưu tạm trên máy!</span> <button type="button" class="btn btn-amber" id="retrySubmitBtn" style="padding:3px 10px;font-size:12px;margin-left:6px;">🔄 Gửi lại lên hệ thống</button>`
+          : `Đã lưu cục bộ trên máy`);
     const hasPart4 = examItems.some((i) => i.part === 4);
     const maxNum = 10;
     const ratio = total / maxNum;
@@ -914,9 +940,24 @@
         Phần III: <b>${p3Score.toFixed(2)}/${p3Max}đ</b>${hasPart4 ? " &nbsp;|&nbsp; Phần IV: <i>Tự luận 3,00đ (đối chiếu lời giải)</i>" : ""}
       </div>
       <div style="font-size:13px;color:var(--text-muted);margin-top:6px;">
-        ⏱️ Thời gian làm: ${Math.floor(durationSec / 60)} phút ${durationSec % 60} giây • Rời tab: ${tabSwitches} lần • ${storageNote}
+        ⏱️ Thời gian làm: ${Math.floor(durationSec / 60)} phút ${durationSec % 60} giây • Rời tab: ${tabSwitches} lần
       </div>
+      <div id="submitReceiptRow" style="font-size:13px;margin-top:6px;">${receiptHtml}</div>
     `;
+    const retryBtn = $("retrySubmitBtn");
+    if (retryBtn) {
+      retryBtn.onclick = async () => {
+        retryBtn.disabled = true;
+        retryBtn.textContent = "⏳ Đang gửi lại...";
+        const retryRes = await validateAndVerifySubmission(lastSubmitPayload);
+        if (retryRes.cloudSaved) {
+          $("submitReceiptRow").innerHTML = `<span style="color:var(--accent-bright);font-weight:700;">✅ Đã gửi lại thành công! Mã biên lai: #${escapeHtml(retryRes.receiptId)}</span>`;
+        } else {
+          retryBtn.disabled = false;
+          retryBtn.textContent = "🔄 Thử gửi lại";
+        }
+      };
+    }
     $("resultBanner").style.display = "block";
     $("submitBtn").style.display = "none";
     $("viewAnsBtn").style.display = hideSol ? "none" : "inline-flex";

@@ -141,36 +141,43 @@
     const rec = normalizeRecord(record);
     const mode = cfg().storageMode || "local";
 
+    let lastErr = "";
     if (mode === "supabase" && cfg().supabase?.url && cfg().supabase?.anonKey) {
       const sb = cfg().supabase;
-      try {
-        const res = await fetch(`${sb.url.replace(/\/$/, "")}/rest/v1/${sb.table}`, {
-          method: "POST",
-          headers: sbHeaders(sb, { "Content-Type": "application/json", Prefer: "return=representation" }),
-          body: JSON.stringify({
-            name: rec.name,
-            class_name: rec.className,
-            exam_code: rec.examCode,
-            attempt: rec.attempt,
-            duration_sec: rec.durationSec,
-            score: rec.score,
-            essay_score: rec.essayScore || 0,
-            essay_images: rec.essayImages || [],
-            user_answers: rec.userAnswers || null,
-            tab_switches: rec.tabSwitches,
-            wrong_ids: rec.wrongIds || [],
-            start_time: rec.startTime,
-            timestamp: rec.timestamp
-          })
-        });
-        if (res.ok) {
-          const inserted = await res.json();
-          const saved = Array.isArray(inserted) && inserted[0] ? normalizeRecord(inserted[0]) : rec;
-          recordsCache.unshift(saved);
-          return { ok: true, mode: "supabase", record: saved };
+      const payload = JSON.stringify({
+        name: rec.name,
+        class_name: rec.className,
+        exam_code: rec.examCode,
+        attempt: rec.attempt,
+        duration_sec: rec.durationSec,
+        score: rec.score,
+        essay_score: rec.essayScore || 0,
+        essay_images: rec.essayImages || [],
+        user_answers: rec.userAnswers || null,
+        tab_switches: rec.tabSwitches,
+        wrong_ids: rec.wrongIds || [],
+        start_time: rec.startTime,
+        timestamp: rec.timestamp
+      });
+      for (let attempt = 1; attempt <= 2; attempt++) {
+        try {
+          const res = await fetch(`${sb.url.replace(/\/$/, "")}/rest/v1/${sb.table}`, {
+            method: "POST",
+            headers: sbHeaders(sb, { "Content-Type": "application/json", Prefer: "return=representation" }),
+            body: payload
+          });
+          if (res.ok) {
+            const inserted = await res.json();
+            const saved = Array.isArray(inserted) && inserted[0] ? normalizeRecord(inserted[0]) : rec;
+            recordsCache.unshift(saved);
+            writeLocalRecords(recordsCache);
+            return { ok: true, mode: "supabase", cloudSaved: true, receiptId: String(saved.id).slice(0, 8).toUpperCase(), record: saved };
+          }
+          lastErr = `HTTP ${res.status}`;
+        } catch (e) {
+          lastErr = String(e.message || e);
         }
-      } catch (e) {
-        console.warn("Lỗi ghi Supabase:", e);
+        if (attempt < 2) await new Promise((r) => setTimeout(r, 800));
       }
     }
 
@@ -198,7 +205,7 @@
     recordsCache.unshift(rec);
     writeLocalRecords(recordsCache);
     notifyStatus("local", "💾 Lưu trữ cục bộ", `Đang lưu độc lập trên trình duyệt (${recordsCache.length} bản ghi)`);
-    return { ok: true, mode: "local", record: rec };
+    return { ok: true, mode: "local", cloudSaved: false, error: lastErr || "", receiptId: "", record: rec };
   }
 
   async function deleteResult(id) {
