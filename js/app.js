@@ -1159,8 +1159,8 @@
         continue;
       }
 
-      // Nhận diện bắt đầu Câu/Bài hỏi mới: "Câu 1. [NB] ..." hoặc "Bài 1."
-      const qm = rawTxt.match(/^(?:Câu|Bài)\s*0*(\d+)\s*[\.\:]\s*(.*)/i);
+      // Nhận diện bắt đầu Câu/Bài hỏi mới: "Câu 1. [NB] ...", "Câu 5 (1,0 điểm).", hoặc "Bài 1."
+      const qm = rawTxt.match(/^(?:Câu|Bài)\s*0*(\d+)(?:\s*\([^)]*\))?\s*[\.\:]\s*(.*)/i);
       if (qm) {
         flushCur();
         const qNum = Number(qm[1]);
@@ -1168,7 +1168,7 @@
         const level = lvlM ? (levelMap[lvlM[1].toUpperCase()] || lvlM[1]) : (currentPart === 4 ? "Tự luận" : "Toán học");
         const cleanHtml = elHtml
           .replace(/__OLM_OK__/g, "")
-          .replace(/^(\s*<[^>]+>)*\s*(?:Câu|Bài)\s*0*\d+\s*[\.\:]\s*/i, "")
+          .replace(/^(\s*<[^>]+>)*\s*(?:Câu|Bài)\s*0*\d+(?:\s*\([^)]*\))?\s*[\.\:]\s*/i, "")
           .replace(/\[(NB|TH|VD|VDC|TF|TL)\]/gi, "")
           .replace(/^(\s*<\/(strong|b|em|i|span|u)>)+/gi, "")
           .trim();
