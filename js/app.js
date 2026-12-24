@@ -929,24 +929,76 @@
     return new Date(ts).toLocaleString("vi-VN", { hour12: false });
   }
 
+  function titleCaseName(s) {
+    return String(s || "")
+      .trim()
+      .replace(/\s+/g, " ")
+      .split(" ")
+      .map((w) => (w ? w[0].toUpperCase() + w.slice(1).toLowerCase() : ""))
+      .join(" ");
+  }
+
   function populateAdminExamFilter(records) {
     const sel = $("lbExamFilter");
-    if (!sel) return;
-    const prev = sel.value;
-    const codes = Array.from(new Set(records.map((r) => r.examCode).filter(Boolean))).sort();
-    sel.innerHTML = `<option value="">Tất cả mã đề</option>` + codes.map((c) => `<option value="${escapeHtml(c)}">Mã đề ${escapeHtml(c)}</option>`).join("");
-    sel.value = codes.includes(prev) ? prev : "";
+    if (sel) {
+      const prev = sel.value;
+      const codes = Array.from(new Set(records.map((r) => r.examCode).filter(Boolean))).sort();
+      sel.innerHTML = `<option value="">Tất cả mã đề</option>` + codes.map((c) => `<option value="${escapeHtml(c)}">Mã đề ${escapeHtml(c)}</option>`).join("");
+      sel.value = codes.includes(prev) ? prev : "";
+    }
+    const clsSel = $("lbClassFilter");
+    if (clsSel) {
+      const prevC = clsSel.value;
+      const classes = Array.from(new Set(records.map((r) => r.className.trim()).filter(Boolean))).sort();
+      clsSel.innerHTML = `<option value="">Tất cả lớp</option>` + classes.map((c) => `<option value="${escapeHtml(c)}">Lớp ${escapeHtml(c)}</option>`).join("");
+      clsSel.value = classes.includes(prevC) ? prevC : "";
+    }
+  }
+
+  function getFilteredLeaderboardRecords() {
+    const all = window.AppStorage.getRecords();
+    const q = ($("lbSearchInput")?.value || "").trim().toLowerCase();
+    const clsF = ($("lbClassFilter")?.value || "").trim().toLowerCase();
+    const examF = $("lbExamFilter")?.value || "";
+    const bestOnly = Boolean($("lbBestOnlyToggle")?.checked);
+    const sortBy = $("lbSortSelect")?.value || "score_desc";
+
+    let list = all.filter((r) => {
+      const matchQ = !q || r.name.toLowerCase().includes(q) || r.className.toLowerCase().includes(q);
+      const matchC = !clsF || r.className.trim().toLowerCase() === clsF;
+      const matchE = !examF || r.examCode === examF;
+      return matchQ && matchC && matchE;
+    });
+
+    if (bestOnly) {
+      const bestMap = new Map();
+      list.forEach((r) => {
+        const key = `${r.name.trim().toLowerCase()}__${r.className.trim().toLowerCase()}`;
+        const cur = bestMap.get(key);
+        if (!cur) {
+          bestMap.set(key, { ...r, _attemptsCount: 1 });
+        } else {
+          cur._attemptsCount++;
+          if (Number(r.score) > Number(cur.score) || (Number(r.score) === Number(cur.score) && r.durationSec < cur.durationSec)) {
+            bestMap.set(key, { ...r, _attemptsCount: cur._attemptsCount });
+          }
+        }
+      });
+      list = Array.from(bestMap.values());
+    }
+
+    if (sortBy === "time_desc") {
+      list.sort((a, b) => Number(b.timestamp || 0) - Number(a.timestamp || 0));
+    } else if (sortBy === "name_asc") {
+      list.sort((a, b) => titleCaseName(a.name).localeCompare(titleCaseName(b.name), "vi"));
+    } else {
+      list.sort((a, b) => Number(b.score) - Number(a.score) || a.durationSec - b.durationSec);
+    }
+    return list;
   }
 
   function renderLeaderboardRows() {
-    const all = window.AppStorage.getRecords().sort((a, b) => b.score - a.score || a.durationSec - b.durationSec);
-    const q = ($("lbSearchInput")?.value || "").trim().toLowerCase();
-    const examF = $("lbExamFilter")?.value || "";
-    const filtered = all.filter((r) => {
-      const matchQ = !q || r.name.toLowerCase().includes(q) || r.className.toLowerCase().includes(q);
-      const matchE = !examF || r.examCode === examF;
-      return matchQ && matchE;
-    });
+    const filtered = getFilteredLeaderboardRecords();
 
     // KPI Cards
     $("kpiTotal").textContent = String(filtered.length);
@@ -983,20 +1035,24 @@
     }
     body.innerHTML = filtered.map((r, i) => {
       const dur = `${Math.floor(r.durationSec / 60)}p${r.durationSec % 60}s`;
+      const sc = Number(r.score);
+      const scCls = sc >= 8 ? "score-hi" : sc >= 6.5 ? "score-mid" : sc >= 5 ? "score-avg" : "score-low";
+      const attemptsBadge = r._attemptsCount > 1 ? ` <small style="color:var(--text-muted);">(${r._attemptsCount} lượt)</small>` : "";
+      const tabCell = (r.tabSwitches || 0) > 0 ? `<span class="tab-warn">⚠️ ${r.tabSwitches}</span>` : `<span style="color:var(--text-muted);">0</span>`;
       const essayBtn = (r.essayImages && r.essayImages.length)
         ? `<button type="button" class="btn btn-blue" style="padding:4px 8px;font-size:12px;margin-right:4px;" data-essay-id="${escapeHtml(r.id)}">📷 TL (${r.essayImages.length})</button>`
         : "";
       return `
         <tr>
           <td>${i + 1}</td>
-          <td><b>${escapeHtml(r.name)}</b></td>
+          <td><b>${escapeHtml(titleCaseName(r.name))}</b>${attemptsBadge}</td>
           <td>${escapeHtml(r.className)}</td>
-          <td>Đề ${escapeHtml(r.examCode)}</td>
-          <td><b>${Number(r.score).toFixed(2)}</b>${r.essayScore ? ` <small style="color:var(--accent-bright);">(+${r.essayScore} TL)</small>` : ""}</td>
-          <td>${r.tabSwitches || 0}</td>
-          <td>${fmtTime(r.timestamp)}</td>
-          <td>${dur}</td>
-          <td>${essayBtn}<button type="button" class="btn btn-danger" style="padding:4px 9px;font-size:12px;" data-del-id="${escapeHtml(r.id)}">Xóa</button></td>
+          <td><span class="code-chip">Đề ${escapeHtml(r.examCode)}</span></td>
+          <td><span class="score-pill ${scCls}">${sc.toFixed(2)}</span>${r.essayScore ? ` <small style="color:var(--accent-bright);">(+${r.essayScore} TL)</small>` : ""}</td>
+          <td>${tabCell}</td>
+          <td style="font-size:12.5px;color:var(--text-muted);">${fmtTime(r.timestamp)}</td>
+          <td style="white-space:nowrap;">${dur}</td>
+          <td style="white-space:nowrap;">${essayBtn}<button type="button" class="btn btn-danger" style="padding:4px 9px;font-size:12px;" data-del-id="${escapeHtml(r.id)}">Xóa</button></td>
         </tr>
       `;
     }).join("");
@@ -1110,7 +1166,7 @@
   }
 
   async function exportExcel() {
-    const records = window.AppStorage.getRecords();
+    const records = getFilteredLeaderboardRecords();
     if (!records.length) {
       showMessage("Xuất Excel", "Chưa có dữ liệu bài làm để xuất!");
       return;
@@ -1119,7 +1175,7 @@
       const XLSX = await loadXLSX();
       const rows = records.map((r, i) => ({
         "Hạng": i + 1,
-        "Họ tên": r.name,
+        "Họ tên": titleCaseName(r.name),
         "Lớp": r.className,
         "Mã đề": r.examCode,
         "Điểm": Number(r.score).toFixed(2),
@@ -1881,7 +1937,20 @@
     $("exportExcelBtn").onclick = exportExcel;
     $("regradeAllBtn").onclick = regradeAllVisible;
     $("lbSearchInput").addEventListener("input", renderLeaderboardRows);
+    $("lbClassFilter").addEventListener("change", renderLeaderboardRows);
     $("lbExamFilter").addEventListener("change", renderLeaderboardRows);
+    $("lbSortSelect").addEventListener("change", renderLeaderboardRows);
+    $("lbBestOnlyToggle").addEventListener("change", renderLeaderboardRows);
+    $("bulkDeleteBtn").onclick = () => {
+      const targets = getFilteredLeaderboardRecords();
+      if (!targets.length) { showMessage("Xóa danh sách", "Không có bản ghi nào đang hiển thị để xóa."); return; }
+      showConfirm("Xóa hàng loạt", `Bạn có chắc chắn muốn xóa ${targets.length} bản ghi đang hiển thị trong bảng lọc này? (Không thể hoàn tác)`, async () => {
+        for (const r of targets) {
+          await window.AppStorage.deleteResult(r.id);
+        }
+        openLeaderboard();
+      });
+    };
     $("closeLbBtn").onclick = () => { $("leaderboardModal").style.display = "none"; };
     $("closeRubricBtn").onclick = () => { $("rubricModal").style.display = "none"; };
     $("closeEssayModalBtn").onclick = () => { $("essayGradeModal").style.display = "none"; };

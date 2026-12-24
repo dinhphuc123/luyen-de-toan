@@ -234,12 +234,27 @@
       <!-- Phân tích câu sai nhiều nhất (Item Analysis) -->
       <div id="itemAnalysisBar" style="display:none;background:var(--danger-soft);border:1px solid var(--danger);border-radius:11px;padding:10px 13px;margin-bottom:12px;font-size:13px;line-height:1.5;"></div>
 
-      <!-- Bộ lọc tìm kiếm -->
+      <!-- Bộ lọc tìm kiếm chuyên nghiệp -->
       <div class="filter-bar">
-        <input type="text" id="lbSearchInput" placeholder="🔍 Tìm theo tên hoặc lớp..." />
+        <input type="text" id="lbSearchInput" placeholder="🔍 Tìm theo tên học sinh..." />
+        <select id="lbClassFilter">
+          <option value="">Tất cả lớp</option>
+        </select>
         <select id="lbExamFilter">
           <option value="">Tất cả mã đề</option>
         </select>
+        <select id="lbSortSelect">
+          <option value="score_desc">⬇ Điểm cao → thấp</option>
+          <option value="time_desc">🕒 Mới nộp nhất</option>
+          <option value="name_asc">🔤 Tên A → Z</option>
+        </select>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+        <label class="toggle-option" for="lbBestOnlyToggle" style="margin:0;padding:6px 12px;font-size:12.5px;">
+          <input type="checkbox" id="lbBestOnlyToggle" />
+          <span>👤 <b>Gom mỗi học sinh 1 dòng</b> (chỉ lấy điểm cao nhất)</span>
+        </label>
+        <button type="button" class="btn btn-danger" id="bulkDeleteBtn" style="padding:6px 11px;font-size:12.5px;">🗑️ Xóa danh sách đang lọc</button>
       </div>
 
       <div class="data-table-wrap">
