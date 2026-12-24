@@ -378,6 +378,24 @@
     return target;
   }
 
+  async function updateBundleExams(bundleId, exams) {
+    const target = bundlesCache.find((b) => b.bundleId === bundleId);
+    if (target) target.exams = exams;
+    const mode = cfg().storageMode || "local";
+    if (mode === "supabase" && cfg().supabase?.url && cfg().supabase?.anonKey) {
+      const sb = cfg().supabase;
+      const tbl = sb.examsTable || "toan12_custom_exams";
+      const res = await fetch(`${sb.url.replace(/\/$/, "")}/rest/v1/${tbl}?bundle_id=eq.${encodeURIComponent(bundleId)}`, {
+        method: "PATCH",
+        headers: sbHeaders(sb, { "Content-Type": "application/json", Prefer: "return=minimal" }),
+        body: JSON.stringify({ exams })
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}: ${await res.text()}`);
+    }
+    writeLocalBundles(bundlesCache);
+    return target;
+  }
+
   async function saveCustomBundle(bundle) {
     const clean = {
       bundleId: bundle.bundleId || ("bundle_" + Date.now()),
@@ -537,6 +555,7 @@
     saveCustomBundle,
     deleteCustomBundle,
     updateBundleSettings,
+    updateBundleExams,
     getCustomBundles,
     uploadExamImage,
     adminSignIn,

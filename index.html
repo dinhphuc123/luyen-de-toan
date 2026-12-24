@@ -427,6 +427,26 @@
     </div>
   </div>
 
+  <!-- Modal Sửa đáp án nhanh (Giáo viên) -->
+  <div class="modal" id="answerEditorModal">
+    <div class="modal-card wide">
+      <div class="modal-header">
+        <div>
+          <h3 class="modal-title" id="aeTitle">✏️ Sửa nhanh đáp án</h3>
+          <div id="aeMeta" style="font-size:12.5px;color:var(--text-muted);margin-top:3px;">Sửa đáp án cho đề gốc (hoặc từng mã đề) rồi bấm Lưu — sau đó có thể bấm Chấm lại cả lớp</div>
+        </div>
+        <button type="button" class="btn" id="closeAeBtn">Đóng</button>
+      </div>
+      <div style="margin-bottom:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        <label style="font-size:13px;font-weight:700;">Chọn mã đề:</label>
+        <select id="aeExamSelect" style="padding:6px 10px;border-radius:8px;background:var(--surface-2);color:var(--text);border:1px solid var(--border-strong);"></select>
+        <button type="button" class="btn btn-primary" id="saveAeBtn">💾 Lưu đáp án lên Supabase</button>
+        <span id="aeStatus" style="font-size:13px;color:var(--accent-bright);"></span>
+      </div>
+      <div id="aeGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px;max-height:55vh;overflow-y:auto;"></div>
+    </div>
+  </div>
+
   <!-- Scripts -->
   <script src="js/config.js"></script>
   <script src="js/storage.js"></script>

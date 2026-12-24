@@ -7,9 +7,14 @@ const assert = require("assert");
 function normalizeNum(v) {
   let s = String(v ?? "").trim().replace(/\u2212/g, "-").replace(/,/g, ".").replace(/\s+/g, "");
   if (!s) return "";
+  const fm = s.match(/^([+-]?\d+(?:\.\d+)?)\/([+-]?\d+(?:\.\d+)?)$/);
+  if (fm) {
+    const den = Number(fm[2]);
+    if (Number.isFinite(den) && den !== 0) return String(Math.round((Number(fm[1]) / den) * 1e6) / 1e6);
+  }
   if (/^[+-]?\d+(\.\d+)?$/.test(s)) {
     const n = Number(s);
-    if (Number.isFinite(n)) return String(n);
+    if (Number.isFinite(n)) return String(Math.round(n * 1e6) / 1e6);
   }
   return s.toLowerCase();
 }
@@ -78,5 +83,9 @@ assert.strictEqual(partial.p2Score, 1.0); // 0.25 + 0.75
 assert.strictEqual(partial.p3Score, 0.5);
 assert.strictEqual(partial.total, 1.75);
 assert.deepStrictEqual(partial.wrongIds, ["1.2", "2.1", "2.2", "3.2"]);
+
+// 3. Tương đương phân số <-> số thập phân (3/4 == 0,75; -1/2 == -0.5)
+assert.strictEqual(matchShortAnswer("0,75", "3/4"), true);
+assert.strictEqual(matchShortAnswer("-1/2", "-0,5"), true);
 
 console.log("ALL GRADING TESTS PASSED (100%)!");

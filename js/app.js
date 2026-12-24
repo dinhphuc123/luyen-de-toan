@@ -738,9 +738,17 @@
   function normalizeNum(v) {
     let s = String(v ?? "").trim().replace(/\u2212/g, "-").replace(/,/g, ".").replace(/\s+/g, "");
     if (!s) return "";
+    // Quy đổi phân số (VD: 3/4 -> 0.75, -1/2 -> -0.5) để chấm tương đương phân số <-> số thập phân
+    const fm = s.match(/^([+-]?\d+(?:\.\d+)?)\/([+-]?\d+(?:\.\d+)?)$/);
+    if (fm) {
+      const den = Number(fm[2]);
+      if (Number.isFinite(den) && den !== 0) {
+        return String(Math.round((Number(fm[1]) / den) * 1e6) / 1e6);
+      }
+    }
     if (/^[+-]?\d+(\.\d+)?$/.test(s)) {
       const n = Number(s);
-      if (Number.isFinite(n)) return String(n);
+      if (Number.isFinite(n)) return String(Math.round(n * 1e6) / 1e6);
     }
     return s.toLowerCase();
   }
@@ -1484,7 +1492,10 @@
             <button type="button" class="btn-chip ${s.hideSolutions ? "active" : ""}" data-toggle-bundle="${escapeHtml(b.bundleId)}" data-key="hideSolutions">🔒 Ẩn lời giải</button>
           </div>
         </td>
-        <td><button type="button" class="btn btn-danger" style="padding:4px 9px;font-size:12px;" data-del-bundle="${escapeHtml(b.bundleId)}">Xóa</button></td>
+        <td>
+          <button type="button" class="btn btn-blue" style="padding:4px 8px;font-size:12px;margin-right:4px;" data-edit-ans="${escapeHtml(b.bundleId)}">✏️ Đáp án</button>
+          <button type="button" class="btn btn-danger" style="padding:4px 9px;font-size:12px;" data-del-bundle="${escapeHtml(b.bundleId)}">Xóa</button>
+        </td>
       </tr>
     `;
     }).join("");
@@ -1497,6 +1508,9 @@
         renderCustomBundlesTable();
         populateExamSelector();
       };
+    });
+    body.querySelectorAll("[data-edit-ans]").forEach((btn) => {
+      btn.onclick = () => openAnswerEditor(btn.dataset.editAns);
     });
     body.querySelectorAll("[data-del-bundle]").forEach((btn) => {
       btn.onclick = async () => {
@@ -1652,13 +1666,17 @@
       const xmlDoc = new DOMParser().parseFromString(xmlStr, "application/xml");
       const W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 
-      // 1) Gắn dấu __OLM_OK__ cho các run gạch chân <w:u> (đáp án đúng chuẩn OLM) trước khi mammoth bỏ qua <u>
+      // 1) Gắn dấu __OLM_OK__ cho các run gạch chân <w:u> HOẶC tô màu đỏ <w:color> (đáp án đúng trong Word)
+      const RED_HEX = new Set(["FF0000", "C00000", "E00000", "D00000", "DC2626", "B91C1C", "ED1C24"]);
       Array.from(xmlDoc.getElementsByTagNameNS(W_NS, "r")).forEach((rNode) => {
         const rPr = rNode.getElementsByTagNameNS(W_NS, "rPr")[0];
-        const uEl = rPr?.getElementsByTagNameNS(W_NS, "u")[0];
-        if (!uEl) return;
-        const uVal = (uEl.getAttribute("w:val") || uEl.getAttribute("val") || "single").toLowerCase();
-        if (uVal === "none") return;
+        if (!rPr) return;
+        const uEl = rPr.getElementsByTagNameNS(W_NS, "u")[0];
+        const hasUnderline = Boolean(uEl && (uEl.getAttribute("w:val") || uEl.getAttribute("val") || "single").toLowerCase() !== "none");
+        const cEl = rPr.getElementsByTagNameNS(W_NS, "color")[0];
+        const cVal = (cEl?.getAttribute("w:val") || cEl?.getAttribute("val") || "").toUpperCase();
+        const isRed = RED_HEX.has(cVal);
+        if (!hasUnderline && !isRed) return;
         const tEl = rNode.getElementsByTagNameNS(W_NS, "t")[0];
         if (tEl && /^\s*([A-D]\.?|[a-d]\)?)\s*$/.test(tEl.textContent || "")) {
           tEl.textContent = "__OLM_OK__" + tEl.textContent;
@@ -1732,6 +1750,40 @@
       </a>
     `).join("");
     $("essayGradeModal").style.display = "flex";
+  }
+
+  let aeBundle = null;
+  async function openAnswerEditor(bundleId) {
+    const b = window.AppStorage.getCustomBundles().find((x) => x.bundleId === bundleId);
+    if (!b) return;
+    $("aeStatus").textContent = "⏳ Đang tải bộ đề...";
+    const exams = await window.AppStorage.loadBundleExams(bundleId);
+    b.exams = exams;
+    aeBundle = b;
+    $("aeTitle").textContent = `✏️ Sửa đáp án — ${b.title}`;
+    $("aeStatus").textContent = "";
+    const sel = $("aeExamSelect");
+    sel.innerHTML = exams.map((ex, i) => `<option value="${i}">Mã đề ${escapeHtml(ex.code)}</option>`).join("");
+    sel.onchange = () => renderAeGrid(Number(sel.value));
+    renderAeGrid(0);
+    $("answerEditorModal").style.display = "flex";
+  }
+
+  function renderAeGrid(examIdx) {
+    const ex = aeBundle?.exams?.[examIdx];
+    const grid = $("aeGrid");
+    if (!ex || !grid) return;
+    grid.innerHTML = ex.items.filter((it) => it.part !== 4).map((it) => {
+      const val = it.part === 2 ? (it.answer || []).join(",") : String(it.answer || "");
+      const hint = it.part === 1 ? "A / B / C / D" : it.part === 2 ? "VD: Đ,S,Đ,S" : "VD: 34,6";
+      return `
+        <div style="background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:8px 10px;">
+          <div style="font-size:12px;font-weight:700;color:var(--text-muted);margin-bottom:4px;">Phần ${it.part} • Câu ${it.qNum}</div>
+          <input type="text" data-ae-id="${escapeHtml(it.id)}" value="${escapeHtml(val)}" placeholder="${hint}"
+            style="width:100%;padding:6px 8px;border-radius:7px;border:1px solid var(--border-strong);background:var(--surface);color:var(--text);font-weight:700;font-size:13.5px;" />
+        </div>
+      `;
+    }).join("");
   }
 
   async function handleImportFileChange(e) {
@@ -2020,6 +2072,28 @@
       });
     };
     $("closeSdBtn").onclick = () => { $("studentDetailModal").style.display = "none"; };
+    $("closeAeBtn").onclick = () => { $("answerEditorModal").style.display = "none"; };
+    $("saveAeBtn").onclick = async () => {
+      if (!aeBundle) return;
+      const idx = Number($("aeExamSelect").value || 0);
+      const ex = aeBundle.exams[idx];
+      if (!ex) return;
+      $("aeGrid").querySelectorAll("[data-ae-id]").forEach((inp) => {
+        const it = ex.items.find((x) => x.id === inp.dataset.aeId);
+        if (!it) return;
+        const v = inp.value.trim();
+        if (it.part === 1) it.answer = v.toUpperCase();
+        else if (it.part === 2) it.answer = v.split(/[,\s]+/).map((s) => (/^đ/i.test(s) ? "Đ" : "S")).slice(0, 4);
+        else if (it.part === 3) it.answer = v;
+      });
+      try {
+        await window.AppStorage.updateBundleExams(aeBundle.bundleId, aeBundle.exams);
+        registerCustomBundles([aeBundle]);
+        $("aeStatus").textContent = "✅ Đã lưu đáp án mới lên Supabase!";
+      } catch (err) {
+        $("aeStatus").textContent = "❌ Lỗi lưu: " + (err.message || err);
+      }
+    };
     $("teacherLogoutBtn").onclick = () => {
       window.AppStorage.adminSignOut();
       isAdmin = false;
