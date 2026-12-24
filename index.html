@@ -217,9 +217,11 @@
           <div id="lbStorageBadge" style="font-size:12.5px;color:var(--text-muted);margin-top:3px;">💾 Lưu trữ cục bộ</div>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button type="button" class="btn btn-amber" id="openExamMgrFromLbBtn">📚 Nhập / Quản lý đề</button>
-          <button type="button" class="btn btn-purple" id="regradeAllBtn">🔄 Chấm lại cả lớp</button>
-          <button type="button" class="btn btn-primary" id="exportExcelBtn">📥 Xuất Excel (.xlsx)</button>
+          <button type="button" class="btn btn-amber" id="openExamMgrFromLbBtn">📚 Kho đề</button>
+          <button type="button" class="btn btn-blue" id="openQrModalBtn">📱 Mã QR</button>
+          <button type="button" class="btn btn-purple" id="regradeAllBtn">🔄 Chấm lại</button>
+          <button type="button" class="btn btn-primary" id="exportExcelBtn">📥 Excel</button>
+          <button type="button" class="btn" id="teacherLogoutBtn" title="Đăng xuất tài khoản Giáo viên">🚪 Đăng xuất</button>
           <button type="button" class="btn" id="closeLbBtn">Đóng</button>
         </div>
       </div>
@@ -230,6 +232,9 @@
         <div class="kpi-card"><span class="kpi-label">Điểm trung bình</span><b class="kpi-val" id="kpiAvg">0.00</b></div>
         <div class="kpi-card"><span class="kpi-label">Điểm cao nhất</span><b class="kpi-val" id="kpiMax">0.00</b></div>
       </div>
+
+      <!-- Biểu đồ Phổ điểm trực quan (Yếu / TB / Khá / Giỏi) -->
+      <div class="dist-chart" id="scoreDistChart" style="display:none;"></div>
 
       <!-- Phân tích câu sai nhiều nhất (Item Analysis) -->
       <div id="itemAnalysisBar" style="display:none;background:var(--danger-soft);border:1px solid var(--danger);border-radius:11px;padding:10px 13px;margin-bottom:12px;font-size:13px;line-height:1.5;"></div>
@@ -390,6 +395,35 @@
         <button type="button" class="btn btn-primary" id="saveEssayScoreBtn">💾 Lưu &amp; Cộng vào tổng điểm</button>
         <span id="essaySaveStatus" style="font-size:13px;color:var(--accent-bright);"></span>
       </div>
+    </div>
+  </div>
+
+  <!-- Modal Chi tiết bài làm học sinh (Giáo viên) -->
+  <div class="modal" id="studentDetailModal">
+    <div class="modal-card wide">
+      <div class="modal-header">
+        <div>
+          <h3 class="modal-title" id="sdTitle">📝 Chi tiết bài làm</h3>
+          <div id="sdMeta" style="font-size:12.5px;color:var(--text-muted);margin-top:3px;"></div>
+        </div>
+        <button type="button" class="btn" id="closeSdBtn">Đóng</button>
+      </div>
+      <div id="sdBody" style="font-size:14px;line-height:1.6;"></div>
+    </div>
+  </div>
+
+  <!-- Modal Mã QR chiếu lên Tivi lớp -->
+  <div class="modal" id="qrModal">
+    <div class="modal-card" style="text-align:center;">
+      <div class="modal-header">
+        <h3 class="modal-title">📱 Quét mã QR vào thi ngay</h3>
+        <button type="button" class="btn" id="closeQrBtn">Đóng</button>
+      </div>
+      <div style="background:#fff;padding:14px;border-radius:14px;display:inline-block;margin:8px auto 12px;">
+        <img id="qrImg" alt="QR Code vào thi" width="240" height="240" style="display:block;" />
+      </div>
+      <div id="qrLinkText" style="font-size:12.5px;color:var(--text-muted);word-break:break-all;margin-bottom:12px;"></div>
+      <button type="button" class="btn btn-primary" id="copyQrLinkBtn" style="width:100%;">📋 Sao chép đường link cho học sinh</button>
     </div>
   </div>
 

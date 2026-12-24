@@ -1018,6 +1018,31 @@
     $("kpiAvg").textContent = avg;
     $("kpiMax").textContent = max;
 
+    // Biểu đồ Phổ điểm (Yếu < 5 | TB 5–6.49 | Khá 6.5–7.99 | Giỏi >= 8)
+    const distEl = $("scoreDistChart");
+    if (distEl) {
+      if (!filtered.length) {
+        distEl.style.display = "none";
+      } else {
+        const n = filtered.length;
+        const cLow = filtered.filter((r) => Number(r.score) < 5).length;
+        const cAvg = filtered.filter((r) => Number(r.score) >= 5 && Number(r.score) < 6.5).length;
+        const cMid = filtered.filter((r) => Number(r.score) >= 6.5 && Number(r.score) < 8).length;
+        const cHi = filtered.filter((r) => Number(r.score) >= 8).length;
+        const cols = [
+          { lbl: "Yếu (<5)", cnt: cLow, color: "#ef4444" },
+          { lbl: "TB (5–6.4)", cnt: cAvg, color: "#f59e0b" },
+          { lbl: "Khá (6.5–7.9)", cnt: cMid, color: "#3b82f6" },
+          { lbl: "Giỏi (≥8)", cnt: cHi, color: "#22c55e" }
+        ];
+        distEl.style.display = "grid";
+        distEl.innerHTML = cols.map((c) => {
+          const pct = Math.round((c.cnt / n) * 100);
+          return `<div class="dist-col"><div class="dist-col-top"><span>${c.lbl}</span><span style="color:${c.color};">${c.cnt} (${pct}%)</span></div><div class="dist-bar-track"><div class="dist-bar-fill" style="width:${pct}%;background:${c.color};"></div></div></div>`;
+        }).join("");
+      }
+    }
+
     // Phân tích câu sai nhiều nhất (Item Analysis)
     const iaBar = $("itemAnalysisBar");
     if (iaBar) {
@@ -1056,7 +1081,7 @@
       return `
         <tr>
           <td>${i + 1}</td>
-          <td><b>${escapeHtml(titleCaseName(r.name))}</b>${attemptsBadge}</td>
+          <td><button type="button" class="student-link-btn" data-sd-id="${escapeHtml(r.id)}" title="Bấm xem chi tiết bài làm">${escapeHtml(titleCaseName(r.name))}</button>${attemptsBadge}</td>
           <td>${escapeHtml(r.className)}</td>
           <td><span class="code-chip">Đề ${escapeHtml(r.examCode)}</span></td>
           <td><span class="score-pill ${scCls}">${sc.toFixed(2)}</span>${r.essayScore ? ` <small style="color:var(--accent-bright);">(+${r.essayScore} TL)</small>` : ""}</td>
@@ -1069,6 +1094,9 @@
     }).join("");
     body.querySelectorAll("[data-essay-id]").forEach((btn) => {
       btn.onclick = () => openEssayGradeModal(btn.dataset.essayId);
+    });
+    body.querySelectorAll("[data-sd-id]").forEach((btn) => {
+      btn.onclick = () => openStudentDetailModal(btn.dataset.sdId);
     });
     body.querySelectorAll("[data-del-id]").forEach((btn) => {
       btn.onclick = () => {
@@ -1085,7 +1113,42 @@
     });
   }
 
+  function openStudentDetailModal(recordId) {
+    const r = window.AppStorage.getRecords().find((x) => x.id === recordId);
+    if (!r) return;
+    $("sdTitle").textContent = `📝 Chi tiết bài làm — ${titleCaseName(r.name)} (${r.className})`;
+    $("sdMeta").textContent = `Mã đề ${r.examCode} • Điểm: ${Number(r.score).toFixed(2)}đ • Làm bài: ${Math.floor(r.durationSec / 60)}p${r.durationSec % 60}s • Rời tab: ${r.tabSwitches || 0}`;
+    const wrongs = Array.isArray(r.wrongIds) ? r.wrongIds : [];
+    const ua = r.userAnswers;
+    let html = `<div style="margin-bottom:12px;"><b>Các câu làm sai (${wrongs.length}):</b> ${
+      wrongs.length
+        ? wrongs.map((q) => `<span class="pill-badge" style="margin:3px;border-color:var(--danger);color:var(--danger);">Câu ${escapeHtml(q)}</span>`).join("")
+        : `<span style="color:var(--accent-bright);">Không có câu sai (hoặc bài nộp cũ chưa lưu chi tiết)</span>`
+    }</div>`;
+    if (ua && typeof ua === "object") {
+      const p1List = Object.entries(ua.p1 || {}).map(([k, v]) => `<span><b>${escapeHtml(k)}</b>: ${escapeHtml(v)}</span>`).join(" • ");
+      const p3List = Object.entries(ua.p3 || {}).map(([k, v]) => `<span><b>${escapeHtml(k)}</b>: ${escapeHtml(v || "—")}</span>`).join(" • ");
+      html += `<div style="background:var(--surface-2);padding:12px;border-radius:10px;border:1px solid var(--border);font-size:13px;">
+        <div><b>Phần I đã chọn:</b> ${p1List || "—"}</div>
+        <div style="margin-top:6px;"><b>Phần III đã nhập:</b> ${p3List || "—"}</div>
+      </div>`;
+    }
+    $("sdBody").innerHTML = html;
+    $("studentDetailModal").style.display = "flex";
+  }
+
+  function openQrModal() {
+    const studentUrl = window.location.origin + window.location.pathname;
+    $("qrImg").src = `https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=${encodeURIComponent(studentUrl)}`;
+    $("qrLinkText").textContent = studentUrl;
+    $("qrModal").style.display = "flex";
+  }
+
   function openLeaderboard() {
+    const sess = window.AppStorage.getAdminSession();
+    if (sess?.email && $("lbStorageBadge")) {
+      $("lbStorageBadge").textContent = `☁️ Supabase • GV: ${sess.email}`;
+    }
     populateAdminExamFilter(window.AppStorage.getRecords());
     renderLeaderboardRows();
     $("leaderboardModal").style.display = "flex";
@@ -1947,6 +2010,23 @@
     };
     $("exportExcelBtn").onclick = exportExcel;
     $("regradeAllBtn").onclick = regradeAllVisible;
+    $("openQrModalBtn").onclick = openQrModal;
+    $("closeQrBtn").onclick = () => { $("qrModal").style.display = "none"; };
+    $("copyQrLinkBtn").onclick = () => {
+      const url = $("qrLinkText").textContent;
+      navigator.clipboard?.writeText(url).then(() => {
+        $("copyQrLinkBtn").textContent = "✅ Đã sao chép link!";
+        setTimeout(() => { $("copyQrLinkBtn").textContent = "📋 Sao chép đường link cho học sinh"; }, 1800);
+      });
+    };
+    $("closeSdBtn").onclick = () => { $("studentDetailModal").style.display = "none"; };
+    $("teacherLogoutBtn").onclick = () => {
+      window.AppStorage.adminSignOut();
+      isAdmin = false;
+      updateAdminUI();
+      $("leaderboardModal").style.display = "none";
+      showMessage("Đã đăng xuất", "✅ Đã đăng xuất tài khoản Giáo viên an toàn.");
+    };
     $("lbSearchInput").addEventListener("input", renderLeaderboardRows);
     $("lbClassFilter").addEventListener("change", renderLeaderboardRows);
     $("lbExamFilter").addEventListener("change", renderLeaderboardRows);
