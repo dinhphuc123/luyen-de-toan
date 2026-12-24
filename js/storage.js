@@ -80,7 +80,7 @@
       try {
         notifyStatus("connecting", "⏳ Đang kết nối Supabase...", "Đang tải dữ liệu từ Supabase");
         const res = await fetch(`${sb.url.replace(/\/$/, "")}/rest/v1/${sb.table}?select=*&order=timestamp.desc`, {
-          headers: { apikey: sb.anonKey, Authorization: `Bearer ${sb.anonKey}` }
+          headers: sbHeaders(sb)
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
@@ -144,12 +144,7 @@
       try {
         const res = await fetch(`${sb.url.replace(/\/$/, "")}/rest/v1/${sb.table}`, {
           method: "POST",
-          headers: {
-            apikey: sb.anonKey,
-            Authorization: `Bearer ${sb.anonKey}`,
-            "Content-Type": "application/json",
-            Prefer: "return=representation"
-          },
+          headers: sbHeaders(sb, { "Content-Type": "application/json", Prefer: "return=representation" }),
           body: JSON.stringify({
             name: rec.name,
             class_name: rec.className,
@@ -209,7 +204,7 @@
       const sb = cfg().supabase;
       await fetch(`${sb.url.replace(/\/$/, "")}/rest/v1/${sb.table}?id=eq.${encodeURIComponent(id)}`, {
         method: "DELETE",
-        headers: { apikey: sb.anonKey, Authorization: `Bearer ${sb.anonKey}` }
+        headers: sbHeaders(sb)
       });
     } else if (mode === "firebase" && fbState.ready) {
       await fbState.deleteDoc(fbState.doc(fbState.db, cfg().firebase.collectionPath || "toan12_hk1_results", id));
@@ -263,7 +258,7 @@
       const tbl = sb.examsTable || "toan12_custom_exams";
       try {
         const res = await fetch(`${sb.url.replace(/\/$/, "")}/rest/v1/${tbl}?select=*&order=created_at.desc`, {
-          headers: { apikey: sb.anonKey, Authorization: `Bearer ${sb.anonKey}` }
+          headers: sbHeaders(sb)
         });
         if (res.ok) {
           const rows = await res.json();
@@ -441,10 +436,11 @@
       const sb = cfg().supabase;
       const tbl = sb.examsTable || "toan12_custom_exams";
       try {
-        await fetch(`${sb.url.replace(/\/$/, "")}/rest/v1/${tbl}?bundle_id=eq.${encodeURIComponent(bundleId)}`, {
+        const res = await fetch(`${sb.url.replace(/\/$/, "")}/rest/v1/${tbl}?bundle_id=eq.${encodeURIComponent(bundleId)}`, {
           method: "DELETE",
-          headers: { apikey: sb.anonKey, Authorization: `Bearer ${sb.anonKey}` }
+          headers: sbHeaders(sb)
         });
+        if (!res.ok) throw new Error(`HTTP ${res.status}: ${await res.text()}`);
       } catch (e) { console.warn("Lỗi xóa kho đề trên Supabase:", e); }
     } else if (mode === "firebase" && fbState.ready && target?.docId) {
       try {
