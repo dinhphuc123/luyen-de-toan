@@ -212,15 +212,23 @@
     const mode = cfg().storageMode || "local";
     if (mode === "supabase" && cfg().supabase?.url && cfg().supabase?.anonKey) {
       const sb = cfg().supabase;
-      await fetch(`${sb.url.replace(/\/$/, "")}/rest/v1/${sb.table}?id=eq.${encodeURIComponent(id)}`, {
+      const res = await fetch(`${sb.url.replace(/\/$/, "")}/rest/v1/${sb.table}?id=eq.${encodeURIComponent(id)}`, {
         method: "DELETE",
-        headers: sbHeaders(sb)
+        headers: sbHeaders(sb, { Prefer: "return=representation" })
       });
+      if (!res.ok) return { error: `HTTP ${res.status}: ${await res.text()}` };
+      const deleted = await res.json().catch(() => []);
+      if (!Array.isArray(deleted) || deleted.length === 0) {
+        return { error: "RLS_OR_EXPIRED" };
+      }
     } else if (mode === "firebase" && fbState.ready) {
-      await fbState.deleteDoc(fbState.doc(fbState.db, cfg().firebase.collectionPath || "toan12_hk1_results", id));
+      try {
+        await fbState.deleteDoc(fbState.doc(fbState.db, cfg().firebase.collectionPath || "toan12_hk1_results", id));
+      } catch (e) { return { error: String(e.message || e) }; }
     }
     recordsCache = recordsCache.filter(r => r.id !== id);
     writeLocalRecords(recordsCache);
+    return { ok: true };
   }
 
   function getRecords() {

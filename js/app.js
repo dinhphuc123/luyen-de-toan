@@ -1069,14 +1069,22 @@
     const q = ($("lbSearchInput")?.value || "").trim().toLowerCase();
     const clsF = ($("lbClassFilter")?.value || "").trim().toLowerCase();
     const examF = $("lbExamFilter")?.value || "";
+    const dateF = $("lbDateFilter")?.value || "";
     const bestOnly = Boolean($("lbBestOnlyToggle")?.checked);
     const sortBy = $("lbSortSelect")?.value || "score_desc";
+
+    const toLocalYmd = (ts) => {
+      if (!ts) return "";
+      const d = new Date(ts);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    };
 
     let list = all.filter((r) => {
       const matchQ = !q || r.name.toLowerCase().includes(q) || r.className.toLowerCase().includes(q);
       const matchC = !clsF || r.className.trim().toLowerCase() === clsF;
       const matchE = !examF || r.examCode === examF;
-      return matchQ && matchC && matchE;
+      const matchD = !dateF || toLocalYmd(r.timestamp) === dateF;
+      return matchQ && matchC && matchE && matchD;
     });
 
     if (bestOnly) {
@@ -1199,13 +1207,19 @@
     body.querySelectorAll("[data-del-id]").forEach((btn) => {
       btn.onclick = () => {
         const id = btn.dataset.delId;
-        showPasswordPrompt("Xóa bản ghi", "Nhập mật mã xóa để xác nhận:", async (pass) => {
-          if (pass === (CFG.deletePasscode || "12345@")) {
-            await window.AppStorage.deleteResult(id);
-            openLeaderboard();
-          } else {
-            showMessage("Sai mật mã", "❌ Mật mã xóa không đúng!");
+        showConfirm("Xóa bài làm", "Bạn có chắc chắn muốn xóa bản ghi điểm này khỏi hệ thống?", async () => {
+          const res = await window.AppStorage.deleteResult(id);
+          if (res?.error) {
+            if (res.error === "RLS_OR_EXPIRED" || res.error.includes("401")) {
+              window.AppStorage.adminSignOut();
+              isAdmin = false;
+              showMessage("Phiên đăng nhập hết hạn", "🔒 Phiên Giáo viên đã hết hạn (sau 1 giờ). Bấm ⚙️ đăng nhập lại bằng Email + Mật khẩu rồi xóa lại!");
+            } else {
+              showMessage("Lỗi xóa bài", "❌ " + res.error);
+            }
+            return;
           }
+          openLeaderboard();
         });
       };
     });
@@ -2420,16 +2434,31 @@
     $("lbSearchInput").addEventListener("input", renderLeaderboardRows);
     $("lbClassFilter").addEventListener("change", renderLeaderboardRows);
     $("lbExamFilter").addEventListener("change", renderLeaderboardRows);
+    $("lbDateFilter")?.addEventListener("change", renderLeaderboardRows);
     $("lbSortSelect").addEventListener("change", renderLeaderboardRows);
     $("lbBestOnlyToggle").addEventListener("change", renderLeaderboardRows);
     $("bulkDeleteBtn").onclick = () => {
       const targets = getFilteredLeaderboardRecords();
       if (!targets.length) { showMessage("Xóa danh sách", "Không có bản ghi nào đang hiển thị để xóa."); return; }
-      showConfirm("Xóa hàng loạt", `Bạn có chắc chắn muốn xóa ${targets.length} bản ghi đang hiển thị trong bảng lọc này? (Không thể hoàn tác)`, async () => {
+      showConfirm("Xóa hàng loạt", `Bạn có chắc chắn muốn xóa ${targets.length} bản ghi đang hiển thị theo bộ lọc hiện tại? (Không thể hoàn tác)`, async () => {
+        let okCount = 0;
         for (const r of targets) {
-          await window.AppStorage.deleteResult(r.id);
+          const res = await window.AppStorage.deleteResult(r.id);
+          if (res?.error) {
+            if (res.error === "RLS_OR_EXPIRED" || res.error.includes("401")) {
+              window.AppStorage.adminSignOut();
+              isAdmin = false;
+              showMessage("Phiên đăng nhập hết hạn", `🔒 Đã xóa được ${okCount} bài thì phiên Giáo viên hết hạn. Hãy đăng nhập lại bằng Email + Mật khẩu để tiếp tục!`);
+            } else {
+              showMessage("Lỗi xóa hàng loạt", `❌ Đã xóa ${okCount} bài, lỗi: ${res.error}`);
+            }
+            openLeaderboard();
+            return;
+          }
+          okCount++;
         }
         openLeaderboard();
+        showMessage("Hoàn tất xóa", `✅ Đã xóa sạch ${okCount} bản ghi khỏi Supabase!`);
       });
     };
     $("closeLbBtn").onclick = () => { $("leaderboardModal").style.display = "none"; };
