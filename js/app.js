@@ -582,7 +582,7 @@
       box.innerHTML = `
         <label for="p3Input" style="font-weight:700;">Đáp số:</label>
         <input type="text" id="p3Input" placeholder="VD: 8,3 hoặc -4" value="${escapeHtml(curVal)}" ${isSubmitted ? "disabled" : ""} />
-        ${isSubmitted ? `<span style="font-weight:700;color:var(--accent-bright);">Đáp án chuẩn: ${escapeHtml(item.answer)}</span>` : ""}
+        ${isSubmitted ? `<span style="font-weight:700;color:var(--accent-bright);">Đáp án chuẩn: ${escapeHtml(String(item.answer || "").split("||")[0])}</span>` : ""}
       `;
       area.appendChild(box);
       const inp = box.querySelector("#p3Input");
@@ -667,13 +667,19 @@
     return String(v || "").trim().replace(",", ".").replace(/\s+/g, "");
   }
 
+  function matchShortAnswer(userVal, answerKey) {
+    const u = normalizeNum(userVal);
+    if (!u) return false;
+    return String(answerKey || "").split("||").some((ans) => normalizeNum(ans) === u);
+  }
+
   function checkItemCorrect(item) {
     if (item.part === 1) return userAnswers.p1[item.id] === item.answer;
     if (item.part === 2) {
       const a = userAnswers.p2[item.id] || {};
       return item.answer.every((v, i) => a[i] === v);
     }
-    if (item.part === 3) return normalizeNum(userAnswers.p3[item.id]) === normalizeNum(item.answer);
+    if (item.part === 3) return matchShortAnswer(userAnswers.p3[item.id], item.answer);
     return false;
   }
 
@@ -688,7 +694,7 @@
         item.answer.forEach((v, i) => { if (a[i] === v) right++; });
         p2Score += [0, 0.1, 0.25, 0.5, 1.0][right] || 0;
       } else if (item.part === 3) {
-        if (normalizeNum(userAnswers.p3[item.id]) === normalizeNum(item.answer)) p3Score += 0.5;
+        if (matchShortAnswer(userAnswers.p3[item.id], item.answer)) p3Score += 0.5;
       }
     });
     const total = Math.round((p1Score + p2Score + p3Score) * 100) / 100;
@@ -1037,8 +1043,10 @@
         const lvlM = rawTxt.match(/\[(NB|TH|VD|VDC)\]/i);
         const level = lvlM ? (levelMap[lvlM[1].toUpperCase()] || lvlM[1]) : (currentPart === 4 ? "Tự luận" : "Toán học");
         const cleanHtml = elHtml
+          .replace(/__OLM_OK__/g, "")
           .replace(/^(\s*<[^>]+>)*\s*Câu\s*0*\d+\s*[\.\:]\s*/i, "")
           .replace(/\[(NB|TH|VD|VDC|TF|TL)\]/gi, "")
+          .replace(/^(\s*<\/(strong|b|em|i|span|u)>)+/gi, "")
           .trim();
 
         cur = {
@@ -1077,25 +1085,32 @@
         continue;
       }
 
-      // Phần I: Phương án A. B. C. D. (gạch chân <u> = đáp án đúng)
-      const optM = rawTxt.match(/^([A-D])\.\s*(.*)/);
+      // Phần I: Phương án A. B. C. D. (nhận diện gạch chân <w:u> qua __OLM_OK__ hoặc <u>)
+      const cleanRaw = rawTxt.replace(/__OLM_OK__/g, "").trim();
+      const optM = cleanRaw.match(/^([A-D])\.\s*(.*)/);
       if (optM && cur.part === 1) {
         const letter = optM[1];
-        const isCorrect = /<u>[^<]*[A-D]\.?[^<]*<\/u>/i.test(elHtml);
+        const isCorrect = elHtml.includes("__OLM_OK__") || /<u>[^<]*[A-D]\.?[^<]*<\/u>/i.test(elHtml);
         if (isCorrect) cur.answer = letter;
-        const optHtml = elHtml.replace(/^(\s*<[^>]+>)*\s*[A-D]\.\s*(<\/[^>]+>\s*)*/i, "").trim();
+        const optHtml = elHtml
+          .replace(/__OLM_OK__/g, "")
+          .replace(/^(\s*<[^>]+>)*\s*[A-D]\.\s*(<\/[^>]+>\s*)*/i, "")
+          .replace(/^(\s*<\/(strong|b|em|i|span|u)>)+/gi, "")
+          .trim();
         cur.options.push(optHtml || optM[2]);
         continue;
       }
 
-      // Phần II: Mệnh đề a) [NB]#... (gạch chân <u> = Đúng)
-      const stM = rawTxt.match(/^([a-d])\)\s*(.*)/);
+      // Phần II: Mệnh đề a) [NB]#... (nhận diện gạch chân <w:u> qua __OLM_OK__ hoặc <u> = Đúng)
+      const stM = cleanRaw.match(/^([a-d])\)\s*(.*)/);
       if (stM && cur.part === 2) {
         const letter = stM[1];
-        const isTrue = /<u>[^<]*[a-d]\)?[^<]*<\/u>/i.test(elHtml);
+        const isTrue = elHtml.includes("__OLM_OK__") || /<u>[^<]*[a-d]\)?[^<]*<\/u>/i.test(elHtml);
         const stHtml = elHtml
+          .replace(/__OLM_OK__/g, "")
           .replace(/^(\s*<[^>]+>)*\s*[a-d]\)\s*(<\/[^>]+>\s*)*/i, "")
           .replace(/\[(NB|TH|VD|VDC)\]\s*#?\s*/gi, "")
+          .replace(/^(\s*<\/(strong|b|em|i|span|u)>)+/gi, "")
           .replace(/^#\s*/, "")
           .trim();
         cur.statements.push({ letter, text: stHtml || stM[2] });
@@ -1265,9 +1280,22 @@
       const xmlStr = await docXmlFile.async("string");
       const xmlDoc = new DOMParser().parseFromString(xmlStr, "application/xml");
       const W_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
-      const mathNodes = Array.from(xmlDoc.getElementsByTagNameNS("*", "oMath"));
-      if (!mathNodes.length) return arrayBuffer;
 
+      // 1) Gắn dấu __OLM_OK__ cho các run gạch chân <w:u> (đáp án đúng chuẩn OLM) trước khi mammoth bỏ qua <u>
+      Array.from(xmlDoc.getElementsByTagNameNS(W_NS, "r")).forEach((rNode) => {
+        const rPr = rNode.getElementsByTagNameNS(W_NS, "rPr")[0];
+        const uEl = rPr?.getElementsByTagNameNS(W_NS, "u")[0];
+        if (!uEl) return;
+        const uVal = (uEl.getAttribute("w:val") || uEl.getAttribute("val") || "single").toLowerCase();
+        if (uVal === "none") return;
+        const tEl = rNode.getElementsByTagNameNS(W_NS, "t")[0];
+        if (tEl && /^\s*([A-D]\.?|[a-d]\)?)\s*$/.test(tEl.textContent || "")) {
+          tEl.textContent = "__OLM_OK__" + tEl.textContent;
+        }
+      });
+
+      // 2) Chuyển toàn bộ Word Equation <m:oMath> sang LaTeX ($...$)
+      const mathNodes = Array.from(xmlDoc.getElementsByTagNameNS("*", "oMath"));
       mathNodes.forEach((mNode) => {
         const latex = ommlNodeToLatex(mNode).replace(/\s+/g, " ").trim();
         const wr = xmlDoc.createElementNS(W_NS, "w:r");
