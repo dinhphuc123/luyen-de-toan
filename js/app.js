@@ -224,9 +224,11 @@
     const box = $("resumeDraftBox");
     if (!draft || !box) return;
     const mins = Math.floor((draft.timeLeft || 0) / 60);
-    const codeLabel = (window.CUSTOM_EXAMS && window.CUSTOM_EXAMS[String(draft.examIndex)])
-      ? String(draft.examIndex)
-      : String(101 + Number(draft.examIndex));
+    const codeLabel = draft.examData?.code
+      ? String(draft.examData.code)
+      : ((window.CUSTOM_EXAMS && window.CUSTOM_EXAMS[String(draft.examIndex)])
+          ? String(draft.examIndex)
+          : String(101 + Number(draft.examIndex)));
     $("resumeDraftText").innerHTML =
       `📌 Phát hiện bài đang làm dở của <b>${escapeHtml(draft.student.name)} (${escapeHtml(draft.student.className)})</b> — <b>Mã đề ${codeLabel}</b> (còn ~${mins} phút).`;
     box.style.display = "block";
@@ -309,9 +311,13 @@
     });
   }
 
-  function launchExam({ examIndex, student, answers, remainingSec, startTime, antiCheat, switches, flagged }) {
+  function launchExam({ examIndex, examData, student, answers, remainingSec, startTime, antiCheat, switches, flagged, savedIndex }) {
     activeExamIndex = examIndex;
-    activeExam = getExamByKey(examIndex);
+    if (examData && examData.code && Array.isArray(examData.items)) {
+      window.CUSTOM_EXAMS = window.CUSTOM_EXAMS || {};
+      window.CUSTOM_EXAMS[String(examData.code)] = examData;
+    }
+    activeExam = examData || getExamByKey(examIndex);
     examItems = activeExam.items;
     currentStudent = student;
     userAnswers = answers || { p1: {}, p2: {}, p3: {}, p4Images: [] };
@@ -325,7 +331,7 @@
     isSubmitted = false;
     showSolutionsFlag = false;
     onlyWrongFilter = false;
-    currentIndex = 0;
+    currentIndex = (typeof savedIndex === "number" && savedIndex >= 0 && savedIndex < examItems.length) ? savedIndex : 0;
 
     $("studentDisplay").textContent = `👤 ${student.name} (${student.className})`;
     $("examCodeBadge").textContent = `Mã đề: ${activeExam.code}`;
@@ -473,9 +479,12 @@
     if (!isStarted || isSubmitted) return;
     window.AppStorage.saveDraft({
       examIndex: activeExamIndex,
+      examData: activeExam,
       student: currentStudent,
       answers: userAnswers,
       timeLeft,
+      remainingSec: timeLeft,
+      savedIndex: currentIndex,
       startTime: examStartTime,
       antiCheat: antiCheatEnabled,
       switches: tabSwitches,
@@ -2121,8 +2130,27 @@
       else document.exitFullscreen?.().catch(() => {});
     };
 
-    $("prevBtn").onclick = () => { if (currentIndex > 0) { currentIndex--; renderCurrentQuestion(); } };
-    $("nextBtn").onclick = () => { if (currentIndex < examItems.length - 1) { currentIndex++; renderCurrentQuestion(); } };
+    $("prevBtn").onclick = () => { if (currentIndex > 0) { currentIndex--; persistDraft(); renderCurrentQuestion(); } };
+    $("nextBtn").onclick = () => { if (currentIndex < examItems.length - 1) { currentIndex++; persistDraft(); renderCurrentQuestion(); } };
+
+    // Thông báo trực quan khi rớt mạng / có mạng lại trong lúc đang thi
+    const syncOnlineBanner = () => {
+      let banner = $("offlineExamBanner");
+      if (!navigator.onLine && isStarted && !isSubmitted) {
+        if (!banner) {
+          banner = document.createElement("div");
+          banner.id = "offlineExamBanner";
+          banner.style.cssText = "background:var(--amber-soft);border:1px solid var(--amber);color:var(--text);padding:9px 14px;border-radius:11px;font-size:13px;font-weight:600;text-align:center;";
+          banner.textContent = "📡 Mất kết nối mạng — Bạn cứ tiếp tục làm bài bình thường, hệ thống đang tự lưu toàn bộ đề & đáp án trên máy!";
+          $("examWorkspace")?.prepend(banner);
+        }
+        banner.style.display = "block";
+      } else if (banner) {
+        banner.style.display = "none";
+      }
+    };
+    window.addEventListener("offline", syncOnlineBanner);
+    window.addEventListener("online", syncOnlineBanner);
 
     // Bottom Sheet Phiếu trả lời trên Mobile
     window.closeQuestionSheet = function () {
