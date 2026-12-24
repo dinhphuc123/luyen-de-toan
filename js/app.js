@@ -131,9 +131,9 @@
       }
     }
 
-    // 2. Mỗi bộ đề Admin tải lên (dù có 24 mã bên trong) CHỈ HIỆN 1 THẺ DUY NHẤT
+    // 2. Mỗi bộ đề Admin tải lên (dù có 24 mã bên trong) CHỈ HIỆN 1 THẺ DUY NHẤT (ẩn nếu active === false)
     const bundles = (window.AppStorage?.getCustomBundles?.() || []).filter(
-      (b) => String(b.grade || "12") === grade && Array.isArray(b.exams) && b.exams.length
+      (b) => String(b.grade || "12") === grade && Array.isArray(b.exams) && b.exams.length && (b.settings?.active !== false)
     );
     bundles.forEach((b) => {
       const firstEx = b.exams[0];
@@ -259,10 +259,15 @@
     $("messageModal").style.display = "flex";
   }
 
-  function showPasswordPrompt(title, text, onSubmit) {
+  function showPasswordPrompt(title, text, onSubmit, showEmail = false) {
     $("messageModalTitle").textContent = title;
     $("messageModalText").textContent = text;
     $("messageModalInputWrap").style.display = "block";
+    const emailInp = $("messageModalEmail");
+    if (emailInp) {
+      emailInp.style.display = showEmail ? "block" : "none";
+      emailInp.value = "";
+    }
     const inp = $("messageModalInput");
     inp.value = "";
     const btn = $("messageModalConfirmBtn");
@@ -270,14 +275,15 @@
     btn.textContent = "Mở khóa";
     const handle = () => {
       const val = inp.value;
+      const em = emailInp ? emailInp.value.trim() : "";
       $("messageModal").style.display = "none";
-      onSubmit(val);
+      onSubmit(val, em);
     };
     btn.onclick = handle;
     inp.onkeydown = (e) => { if (e.key === "Enter") handle(); };
     $("messageModalCloseBtn").textContent = "Hủy";
     $("messageModal").style.display = "flex";
-    setTimeout(() => inp.focus(), 60);
+    setTimeout(() => (showEmail && emailInp ? emailInp : inp).focus(), 60);
   }
 
   // =========================================================================
@@ -377,6 +383,19 @@
     } else if (selVal.startsWith("bundle:")) {
       const bId = selVal.slice(7);
       const bundle = (window.AppStorage?.getCustomBundles?.() || []).find((b) => b.bundleId === bId);
+      const bCodes = new Set((bundle?.exams || []).map((ex) => String(ex.code)));
+      if (bundle?.settings?.limitOneAttempt) {
+        const already = (window.AppStorage?.getRecords?.() || []).some(
+          (r) => r.name.trim().toLowerCase() === name.toLowerCase() &&
+                 r.className.trim().toLowerCase() === className.toLowerCase() &&
+                 bCodes.has(String(r.examCode))
+        );
+        if (already) {
+          alertBox.textContent = "🔒 Bộ đề này đang bật chế độ giới hạn 1 lượt thi/học sinh. Bạn đã hoàn thành rồi!";
+          alertBox.style.display = "block";
+          return;
+        }
+      }
       const pool = (bundle?.exams || []).map((ex) => ({ key: String(ex.code), code: String(ex.code) }));
       examIndex = pickFairFromPool(pool, name, className);
     } else if (selVal.startsWith("exam:")) {
@@ -725,7 +744,16 @@
     if ($("resumeDraftBox")) $("resumeDraftBox").style.display = "none";
     updateAntiCheatUI();
 
+    const activeBundle = (window.AppStorage?.getCustomBundles?.() || []).find(
+      (b) => (b.exams || []).some((ex) => String(ex.code) === String(activeExam.code))
+    );
+    const hideSol = Boolean(activeBundle?.settings?.hideSolutions);
+    showSolutionsFlag = !hideSol;
+
     const { p1Score, p2Score, p3Score, total } = calculateScore();
+    const wrongIds = examItems
+      .filter((it) => it.part !== 4 && !checkItemCorrect(it))
+      .map((it) => `${it.part}.${it.qNum}`);
     const durationSec = Math.max(1, Math.round((Date.now() - examStartTime) / 1000));
     const prevRecords = window.AppStorage.getRecords().filter(
       (r) => r.name.toLowerCase() === currentStudent.name.toLowerCase() && r.className.toLowerCase() === currentStudent.className.toLowerCase()
@@ -739,6 +767,7 @@
       durationSec,
       score: total,
       tabSwitches,
+      wrongIds,
       startTime: examStartTime,
       timestamp: Date.now()
     });
@@ -770,7 +799,7 @@
     `;
     $("resultBanner").style.display = "block";
     $("submitBtn").style.display = "none";
-    $("viewAnsBtn").style.display = "inline-flex";
+    $("viewAnsBtn").style.display = hideSol ? "none" : "inline-flex";
     $("viewAnsBtn").textContent = "🙈 Ẩn lời giải";
     $("newExamBtn").style.display = "inline-flex";
     $("wrongFilterBtn").style.display = "inline-flex";
@@ -790,14 +819,27 @@
   }
 
   function openAdminFlow() {
-    if (isAdmin) {
+    if (isAdmin || window.AppStorage.getAdminSession()) {
+      isAdmin = true;
+      updateAdminUI();
       openLeaderboard();
       return;
     }
     showPasswordPrompt(
       "🔐 Quản trị viên",
-      "Nhập mật mã Admin để xem Thống kê, Rubric & Xuất Excel:",
-      (code) => {
+      "Đăng nhập bằng Email + Mật khẩu Supabase Auth (hoặc để trống Email để dùng mật mã nhanh):",
+      async (code, email) => {
+        if (email) {
+          try {
+            await window.AppStorage.adminSignIn(email, code);
+            isAdmin = true;
+            updateAdminUI();
+            openLeaderboard();
+          } catch (err) {
+            showMessage("Đăng nhập thất bại", "❌ " + (err.message || err));
+          }
+          return;
+        }
         if (code === (CFG.adminPasscode || "admin123")) {
           isAdmin = true;
           updateAdminUI();
@@ -805,7 +847,8 @@
         } else {
           showMessage("Sai mật mã", "❌ Mật mã Admin không chính xác!");
         }
-      }
+      },
+      true
     );
   }
 
@@ -839,6 +882,27 @@
     const max = filtered.length ? Math.max(...filtered.map((r) => Number(r.score))).toFixed(2) : "0.00";
     $("kpiAvg").textContent = avg;
     $("kpiMax").textContent = max;
+
+    // Phân tích câu sai nhiều nhất (Item Analysis)
+    const iaBar = $("itemAnalysisBar");
+    if (iaBar) {
+      const missCounts = {};
+      let withDetail = 0;
+      filtered.forEach((r) => {
+        if (Array.isArray(r.wrongIds) && r.wrongIds.length) {
+          withDetail++;
+          r.wrongIds.forEach((q) => { missCounts[q] = (missCounts[q] || 0) + 1; });
+        }
+      });
+      const topMissed = Object.entries(missCounts).sort((a, b) => b[1] - a[1]).slice(0, 5);
+      if (topMissed.length) {
+        iaBar.style.display = "block";
+        iaBar.innerHTML = `📉 <b>Top câu sai nhiều nhất</b> (${withDetail} bài có chi tiết): ` +
+          topMissed.map(([q, cnt]) => `<span class="pill-badge" style="margin-left:6px;padding:2px 8px;border-color:var(--danger);color:var(--danger);">Câu ${escapeHtml(q)} (${cnt} lượt)</span>`).join("");
+      } else {
+        iaBar.style.display = "none";
+      }
+    }
 
     const body = $("leaderboardBody");
     if (!filtered.length) {
@@ -1134,14 +1198,33 @@
       body.innerHTML = `<tr><td colspan="4" style="text-align:center;color:var(--text-muted);padding:14px;">Chưa có bộ đề nào được nhập thêm.</td></tr>`;
       return;
     }
-    body.innerHTML = list.map((b) => `
+    body.innerHTML = list.map((b) => {
+      const s = b.settings || { active: true, limitOneAttempt: false, hideSolutions: false };
+      return `
       <tr>
-        <td><b>${escapeHtml(b.title)}</b></td>
-        <td>${b.count || b.exams?.length || 1} mã đề</td>
-        <td>${b.maxScore || 10} điểm</td>
+        <td><b>${escapeHtml(b.title)}</b><div style="font-size:11.5px;color:var(--text-muted);">Khối ${escapeHtml(b.grade || "12")}</div></td>
+        <td>${b.count || b.exams?.length || 1} mã</td>
+        <td>
+          <div style="display:flex;gap:5px;flex-wrap:wrap;">
+            <button type="button" class="btn-chip ${s.active !== false ? "" : "active"}" data-toggle-bundle="${escapeHtml(b.bundleId)}" data-key="active">${s.active !== false ? "👁️ Đang hiện" : "🙈 Đã ẩn"}</button>
+            <button type="button" class="btn-chip ${s.limitOneAttempt ? "active" : ""}" data-toggle-bundle="${escapeHtml(b.bundleId)}" data-key="limitOneAttempt">1️⃣ 1 lượt</button>
+            <button type="button" class="btn-chip ${s.hideSolutions ? "active" : ""}" data-toggle-bundle="${escapeHtml(b.bundleId)}" data-key="hideSolutions">🔒 Ẩn lời giải</button>
+          </div>
+        </td>
         <td><button type="button" class="btn btn-danger" style="padding:4px 9px;font-size:12px;" data-del-bundle="${escapeHtml(b.bundleId)}">Xóa</button></td>
       </tr>
-    `).join("");
+    `;
+    }).join("");
+    body.querySelectorAll("[data-toggle-bundle]").forEach((btn) => {
+      btn.onclick = async () => {
+        const bId = btn.dataset.toggleBundle;
+        const key = btn.dataset.key;
+        const cur = list.find((x) => x.bundleId === bId)?.settings || { active: true, limitOneAttempt: false, hideSolutions: false };
+        await window.AppStorage.updateBundleSettings(bId, { [key]: !cur[key] });
+        renderCustomBundlesTable();
+        populateExamSelector();
+      };
+    });
     body.querySelectorAll("[data-del-bundle]").forEach((btn) => {
       btn.onclick = async () => {
         const removed = await window.AppStorage.deleteCustomBundle(btn.dataset.delBundle);
@@ -1179,9 +1262,12 @@
         ctx.fillStyle = "#ffffff";
         ctx.fillRect(0, 0, c.width, c.height);
         ctx.drawImage(i, 0, 0, c.width, c.height);
-        img.src = c.toDataURL("image/jpeg", 0.78);
-        img.classList.add("sgk-fig-img");
-        resolve();
+        const compressedDataUrl = c.toDataURL("image/jpeg", 0.78);
+        window.AppStorage.uploadExamImage(compressedDataUrl, `fig_${imgs.indexOf(img)}.jpg`).then((finalUrl) => {
+          img.src = finalUrl;
+          img.classList.add("sgk-fig-img");
+          resolve();
+        });
       };
       i.onerror = resolve;
       i.src = img.src;

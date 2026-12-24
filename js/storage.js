@@ -6,7 +6,17 @@
   const RESULTS_KEY = "toan12_hk1_results_v2";
   const DRAFT_KEY = "toan12_hk1_draft_v2";
   const BUNDLES_KEY = "toan12_custom_bundles_v2";
+  const AUTH_KEY = "toan12_sb_auth_v2";
   let bundlesCache = [];
+  let adminAccessToken = "";
+  let adminEmail = "";
+  try {
+    const savedAuth = JSON.parse(localStorage.getItem(AUTH_KEY) || "null");
+    if (savedAuth?.access_token) {
+      adminAccessToken = savedAuth.access_token;
+      adminEmail = savedAuth.email || "";
+    }
+  } catch {}
 
   const cfg = () => window.APP_CONFIG || { storageMode: "local" };
 
@@ -30,6 +40,7 @@
       durationSec: dur,
       score: Number(r.score || 0),
       tabSwitches: Number(r.tabSwitches || r.tab_switches || 0),
+      wrongIds: Array.isArray(r.wrongIds || r.wrong_ids) ? (r.wrongIds || r.wrong_ids) : [],
       startTime: Number(r.startTime || r.start_time || (ts - dur * 1000)),
       timestamp: ts
     };
@@ -145,6 +156,7 @@
             duration_sec: rec.durationSec,
             score: rec.score,
             tab_switches: rec.tabSwitches,
+            wrong_ids: rec.wrongIds || [],
             start_time: rec.startTime,
             timestamp: rec.timestamp
           })
@@ -257,6 +269,7 @@
             grade: String(r.grade || "12"),
             count: Number(r.count || 1),
             maxScore: Number(r.max_score || 10),
+            settings: r.settings || { active: true, limitOneAttempt: false, hideSolutions: false },
             exams: Array.isArray(r.exams) ? r.exams : [],
             createdAt: Number(r.created_at || Date.now())
           }));
@@ -286,10 +299,81 @@
 
   function sbHeaders(sb, extra = {}) {
     const h = { apikey: sb.anonKey, ...extra };
-    if (sb.anonKey && sb.anonKey.startsWith("eyJ")) {
+    if (adminAccessToken) {
+      h.Authorization = `Bearer ${adminAccessToken}`;
+    } else if (sb.anonKey && sb.anonKey.startsWith("eyJ")) {
       h.Authorization = `Bearer ${sb.anonKey}`;
     }
     return h;
+  }
+
+  async function adminSignIn(email, password) {
+    const sb = cfg().supabase || {};
+    if (!sb.url || !sb.anonKey) throw new Error("Chưa cấu hình Supabase.");
+    const res = await fetch(`${sb.url.replace(/\/$/, "")}/auth/v1/token?grant_type=password`, {
+      method: "POST",
+      headers: { apikey: sb.anonKey, "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password })
+    });
+    const data = await res.json();
+    if (!res.ok || !data.access_token) {
+      throw new Error(data.error_description || data.msg || "Sai email hoặc mật khẩu giáo viên.");
+    }
+    adminAccessToken = data.access_token;
+    adminEmail = email;
+    try { localStorage.setItem(AUTH_KEY, JSON.stringify({ access_token: adminAccessToken, email })); } catch {}
+    return { email };
+  }
+
+  function adminSignOut() {
+    adminAccessToken = "";
+    adminEmail = "";
+    try { localStorage.removeItem(AUTH_KEY); } catch {}
+  }
+
+  function getAdminSession() {
+    return adminAccessToken ? { email: adminEmail } : null;
+  }
+
+  // Tải ảnh lên Supabase Storage bucket "exam-images" (dùng chung URL cho 24 mã đề, giảm 90% dung lượng)
+  async function uploadExamImage(dataUrl, fileName) {
+    const sb = cfg().supabase || {};
+    if ((cfg().storageMode || "local") !== "supabase" || !sb.url || !sb.anonKey) return dataUrl;
+    try {
+      const blob = await (await fetch(dataUrl)).blob();
+      const path = `docx/${Date.now()}_${fileName || "img.jpg"}`;
+      const base = sb.url.replace(/\/$/, "");
+      const res = await fetch(`${base}/storage/v1/object/exam-images/${path}`, {
+        method: "POST",
+        headers: sbHeaders(sb, { "Content-Type": blob.type || "image/jpeg", "x-upsert": "true" }),
+        body: blob
+      });
+      if (!res.ok) return dataUrl; // Dự phòng base64 nếu chưa tạo bucket exam-images
+      return `${base}/storage/v1/object/public/exam-images/${path}`;
+    } catch {
+      return dataUrl;
+    }
+  }
+
+  async function updateBundleSettings(bundleId, newSettings) {
+    const target = bundlesCache.find((b) => b.bundleId === bundleId);
+    if (!target) return null;
+    const merged = { active: true, limitOneAttempt: false, hideSolutions: false, ...(target.settings || {}), ...newSettings };
+    target.settings = merged;
+    const mode = cfg().storageMode || "local";
+    if (mode === "supabase" && cfg().supabase?.url && cfg().supabase?.anonKey) {
+      const sb = cfg().supabase;
+      const tbl = sb.examsTable || "toan12_custom_exams";
+      try {
+        await fetch(`${sb.url.replace(/\/$/, "")}/rest/v1/${tbl}?bundle_id=eq.${encodeURIComponent(bundleId)}`, {
+          method: "PATCH",
+          headers: sbHeaders(sb, { "Content-Type": "application/json", Prefer: "return=minimal" }),
+          body: JSON.stringify({ settings: merged })
+        });
+      } catch (e) { console.warn("Lỗi cập nhật cài đặt bộ đề:", e); }
+    }
+    writeLocalBundles(bundlesCache);
+    return target;
   }
 
   async function saveCustomBundle(bundle) {
@@ -383,6 +467,11 @@
     loadCustomBundles,
     saveCustomBundle,
     deleteCustomBundle,
-    getCustomBundles
+    updateBundleSettings,
+    getCustomBundles,
+    uploadExamImage,
+    adminSignIn,
+    adminSignOut,
+    getAdminSession
   };
 })();

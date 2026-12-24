@@ -196,6 +196,8 @@
       </div>
       <div id="messageModalText" style="line-height:1.6;font-size:14.5px;white-space:pre-line;"></div>
       <div id="messageModalInputWrap" style="display:none;margin-top:12px;">
+        <input type="email" id="messageModalEmail" placeholder="Email giáo viên (Supabase Auth — để trống nếu dùng mật mã)"
+          style="display:none;width:100%;padding:10px 12px;margin-bottom:8px;border-radius:10px;border:1.5px solid var(--border-strong);background:var(--surface-2);color:var(--text);font-size:14.5px;" />
         <input type="password" id="messageModalInput" placeholder="Nhập mật mã..."
           style="width:100%;padding:10px 12px;border-radius:10px;border:1.5px solid var(--border-strong);background:var(--surface-2);color:var(--text);font-size:15px;" />
       </div>
@@ -227,6 +229,9 @@
         <div class="kpi-card"><span class="kpi-label">Điểm trung bình</span><b class="kpi-val" id="kpiAvg">0.00</b></div>
         <div class="kpi-card"><span class="kpi-label">Điểm cao nhất</span><b class="kpi-val" id="kpiMax">0.00</b></div>
       </div>
+
+      <!-- Phân tích câu sai nhiều nhất (Item Analysis) -->
+      <div id="itemAnalysisBar" style="display:none;background:var(--danger-soft);border:1px solid var(--danger);border-radius:11px;padding:10px 13px;margin-bottom:12px;font-size:13px;line-height:1.5;"></div>
 
       <!-- Bộ lọc tìm kiếm -->
       <div class="filter-bar">
@@ -330,7 +335,7 @@
             <tr>
               <th>Tên bộ đề</th>
               <th>Số mã đề</th>
-              <th>Thang điểm</th>
+              <th>Cài đặt ca thi</th>
               <th>Thao tác</th>
             </tr>
           </thead>
